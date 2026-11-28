@@ -84,7 +84,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] BGE-M3 on laptop CPU (28 Nov): cross-language retrieval works (an English query finds the right Russian section and vice versa)
 - [x] Local negotiator: `llama-server.exe` with Qwen3-4B-Instruct (started by you, 28 Nov); `--check` passes for model, both translators and BGE-M3
 - [x] Quick smoke run (`smoke-local-llm.yaml`, 28 Nov): 5 negotiations (A1, A2, B3 ×2, C2), 0 crashes, 0 retries, every agent in its dialogue language, ~2–3 min per reply on CPU (59 min total). All ended in walk-away (Hawk, 4-message limit). The number check caught a real MT error ("500 million" → «50 миллионов») and two false flags (digits written as words). Stand-in results only; not reported
-- [~] Full smoke run (`smoke-local.yaml`: NLLB, LLM translator, BGE-M3), 7 negotiations
+- [x] Full smoke run (`smoke-local.yaml`, 28 Nov): 7 negotiations (A1, A2, B2 ×2 with NLLB, B3 ×2 with the LLM translator, C1 NLLB round trip) with BGE-M3 retrieval: 0 crashes, 0 retries, all in the right languages, 74 min. All walk-aways again. NLLB quirks seen: «Республика Альдория» → "Republic of Aldour", «семилетний» misspelled «Семьлетний»; remaining number flags are mostly "5-year" → «пятилетний» (one word, not read as a number). Stand-in results only
 - [x] Number check reads numbers written as words in both languages (seven, «семь», «двадцать три»): false flags in the quick smoke logs fell from 8 to 3; the real 500 → 50 error is still caught
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)

@@ -2,9 +2,13 @@
 
 Draft prepared 26 Nov 2026. Part A goes to the OSC lab (form or ticket), ideally sent by or with the supervisor. Part B is a short message for the supervisor and co-authors. Fill in the bracketed fields before sending.
 
+**Status (28 Nov):** FINKI answered that the GPUs are currently in use and something may come up on Monday 30 Nov. **Part C** is the follow-up for Monday: a smaller, more flexible request, based on what the laptop test runs measured.
+
 ---
 
 ## Part A: request to the Open Science Cloud lab
+
+*This is the version that was sent. Its figures are the 26 Nov estimates; the measured ones (2 GPUs, 11–29 h, 157 GB of weights, FP8 checkpoints) are in Part C.*
 
 **Subject:** GPU access request: multilingual LLM negotiation study (MIPRO 2027, paper deadline 21 December 2026)
 
@@ -77,3 +81,39 @@ We will include the OSC lab's required acknowledgement sentence in the paper and
 > 2. Does anyone know a fluent Russian speaker who could give about 10 hours to check Russian prompts and label 150 translated messages (credit in the paper)?
 >
 > Thanks!
+
+
+---
+
+## Part C: follow-up for Monday 30 November (after "the GPUs are busy")
+
+> **Subject:** Re: GPU access request: multilingual LLM negotiation study (MIPRO 2027)
+>
+> Dear colleagues, thank you for the answer. We have since run the whole pipeline end to end on a laptop with small stand-in models and measured what the study needs, so we can ask for much less than before and fit around other users:
+>
+> - **GPUs:** 2× A100 80 GB on one node are enough (4 would only add headroom). Both negotiator models fit on one GPU each in FP8, with the two translation models alongside.
+> - **Total time:** about 11–29 hours of computing on the node over 1–14 December, plus a few hours of setup, in separate jobs:
+>   - a test job of 2–3 hours (any day, ideally 1–2 Dec);
+>   - a pilot of 3–5 hours (3–4 Dec);
+>   - the main runs, 4–11 hours (5–10 Dec);
+>   - the error analysis, 5–14 hours (9–14 Dec).
+> - **Flexible:** our runner resumes where it stopped, so jobs can be split into chunks of any length (for example 4–8 hours, nights or weekends) and can be pre-empted.
+> - **Storage:** about 200 GB (model weights 157 GB, containers and environment ~20 GB, results ~3 GB); 300 GB would also let us keep full-precision copies as a fallback.
+> - **Software:** vLLM in an Apptainer image; weights downloaded once from Hugging Face to the project folder, so the GPU nodes need no internet.
+>
+> Could you tell us whether such a slot is possible, and when we could get a test job? Two practical questions: can the login node download from Hugging Face (about 157 GB), and is there a storage quota?
+>
+> Best regards, [names]
+
+**Where the numbers come from:** [planning/compute_model.py](../../planning/compute_model.py) (v2, 28 Nov): token counts from the 12 laptop negotiations re-tokenized with the real models' tokenizers; memory per conversation from the models' configuration files; sizes and download manifests from Hugging Face ([infra/models-finki.txt](../../infra/models-finki.txt)). Only the A100 speed is still an estimate, hence the range.
+
+**Model checkpoints now proposed** (all exist on Hugging Face; sizes checked 28 Nov):
+
+| Role | Checkpoint | Size | Access |
+|---|---|---|---|
+| Negotiator 1 | Qwen/Qwen3.8-27B-FP8 (official FP8) | 30.9 GB | open |
+| Negotiator 2, error judge | RedHatAI/gemma-4-31B-it-FP8-dynamic | 33.3 GB | open |
+| MT1 | facebook/nllb-200-3.3B | 17.6 GB | open |
+| MT2 | tencent/Hy-MT2-7B | 16.1 GB | open |
+| Back-translation | google/translategemma-27b-it | 54.9 GB | **gated, approved by hand: request access now** |
+| Retrieval, quality score | BAAI/bge-m3, Unbabel/wmt22-cometkiwi-da | 2.3 GB each | open; CometKiwi needs accepting its licence |

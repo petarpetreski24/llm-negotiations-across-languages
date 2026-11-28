@@ -1,4 +1,4 @@
-"""Client for OpenAI-compatible chat servers: vLLM on the FINKI GPUs, or Ollama for local tests.
+"""Client for OpenAI-compatible chat servers: vLLM on the FINKI GPUs, llama.cpp or Ollama on a laptop, or a hosted API.
 
 Structured output is requested with `response_format` (JSON schema), which vLLM enforces
 with guided decoding; llama.cpp's server wants the older `json_object` + `schema` form

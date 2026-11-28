@@ -9,32 +9,54 @@ So the same experiment runs in three places, and only names and URLs change:
 
 | Where | Negotiator | MT1 | MT2 | Embedder | Experiment |
 |---|---|---|---|---|---|
-| Laptop (free, CPU) | `local-small`: Qwen3-4B-Instruct (GGUF) on a llama.cpp server | `nllb-200-600m` (distilled NLLB) | `local-small-mt`: the same small model with the Hy-MT prompt | `bge-m3-local` | `smoke-local.yaml` (or `smoke-local-llm.yaml`: chat model only) |
+| Laptop (free, CPU) | `local-small`: Qwen3-4B-Instruct (GGUF) on llama.cpp's `llama-server` | `nllb-200-600m` (distilled NLLB) | `local-small-mt`: the same small model with the Hy-MT prompt | `bge-m3-local` | `smoke-local.yaml` (7 runs) or `smoke-local-llm.yaml` (5 runs, chat model only) |
 | Hosted API (optional, dev only) | `remote-dev`: any OpenAI-compatible provider, set in `.env` | as above | as above | `bge-m3` | copy `smoke-local.yaml`, set `model: remote-dev` |
-| FINKI (the study) | `qwen3.8-27b`, `gemma-4-31b` on vLLM | `nllb-200-3.3b` | `hy-mt2-7b` | `bge-m3` | `pilot.yaml`, `main.yaml` |
+| FINKI (the study) | `qwen3.8-27b`, `gemma-4-31b` on vLLM | `nllb-200-3.3b` | `hy-mt2-7b` | `bge-m3` | `smoke-finki.yaml`, `pilot.yaml`, `aa-test.yaml`, `main.yaml` |
 
 The laptop stand-ins test the plumbing only. Their results are not part of the study.
+
+## What the laptop runs showed (28 Nov)
+
+12 negotiations (`smoke-local-llm` + `smoke-local`), every channel type:
+- 0 crashes, 0 invalid replies (the server enforces the JSON schema), every message and plan in the right language, 0 mentions of translation;
+- 15–29 minutes per negotiation: about 2–3 minutes per reply (1,500–6,000 prompt tokens) and 30–50 seconds per translation, because the chat model, NLLB and BGE-M3 share the CPU;
+- what they changed in the code: the number-and-unit check, no repeated briefing sections, one progress line per run, `python -m negmt.summary`, and the token and memory figures in [planning/compute_model.py](../../planning/compute_model.py).
+
+```powershell
+.venv\Scripts\python.exe -m negmt.summary logs\smoke-local
+```
 
 ## One-time setup (already done on this laptop, 28 Nov)
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -e ".[dev,review]"
-.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-.venv\Scripts\python.exe -m pip install -e ".[localmt]"
-.venv\Scripts\python.exe -m pip install "llama-cpp-python[server]" --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 ```
 
-Model files (~7 GB; `models/` is not committed):
-- `models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf` from `unsloth/Qwen3-4B-Instruct-2507-GGUF`;
-- `models/nllb-200-distilled-600M/` and `models/bge-m3/`: the files of `facebook/nllb-200-distilled-600M` and `BAAI/bge-m3` (pinned revisions), downloaded with resumable `curl -C -` because the Hugging Face client kept stalling on this connection.
+```powershell
+.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[localmt]" sentence-transformers
+```
+
+**Chat server:** llama.cpp's official CPU build (release b12831 from github.com/ggml-org/llama.cpp, `llama-b12831-bin-win-cpu-x64.zip`, unpacked into `models/llama.cpp-b12831/`). It picks the right code for the CPU at start-up. The `llama-cpp-python` wheel was tried first, but its prebuilt binary crashes on this CPU ("illegal instruction"). Ollama would also work (`ollama-small` in `models.yaml`).
+
+**Model files** (~7 GB; `models/` is not committed):
+- `models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf` (from `unsloth/Qwen3-4B-Instruct-2507-GGUF`);
+- `models/nllb-200-distilled-600M/` and `models/bge-m3/` (from `facebook/nllb-200-distilled-600M` and `BAAI/bge-m3`).
+
+They were fetched with resumable `curl`, because the Hugging Face client kept stalling on this connection. For a fresh machine, [infra/models-laptop.txt](../models-laptop.txt) lists the same files at pinned revisions, plus Tencent's Hy-MT2 GGUF builds. [infra/fetch_models.sh](../fetch_models.sh) puts each repo in `models/<owner>/<repo>/`, so adjust the paths below to match.
+
+```powershell
+bash infra/fetch_models.sh infra/models-laptop.txt models
+```
 
 ## Each session: start two servers, each in its own terminal
 
 ```powershell
 models\llama.cpp-b12831\llama-server.exe -m models\Qwen3-4B-Instruct-2507-Q4_K_M.gguf --alias local-small --host 127.0.0.1 --port 8080 -c 24576 --parallel 2 -t 8 --jinja
 ```
-
-`llama-server.exe` is the official CPU build of llama.cpp (release b12831 from github.com/ggml-org/llama.cpp, `llama-b12831-bin-win-cpu-x64.zip`, unpacked into `models/llama.cpp-b12831/`). It picks the right code for the CPU at start-up. The `llama-cpp-python` wheel was tried first, but its prebuilt binary crashes on this laptop's CPU ("illegal instruction"). Ollama would also work (`ollama-small` in `models.yaml`).
 
 ```powershell
 .venv\Scripts\python.exe infra\mt_service.py --model models\nllb-200-distilled-600M --port 8003
@@ -50,9 +72,13 @@ Then check and run:
 .venv\Scripts\python.exe -m negmt.runner configs\experiments\smoke-local.yaml
 ```
 
-The llama.cpp server enforces the reply's JSON schema with a grammar, as vLLM does on FINKI. On this CPU, one negotiation takes a few minutes. Logs go to `logs/smoke-local/`; delete that folder to run again.
+Logs go to `logs/smoke-local/`; delete that folder to run the same negotiations again (replies are cached in `cache/`, so delete that too for fresh replies). The chat server holds about 7 GB of RAM while it runs; close its terminal when done.
+
+## Testing the real MT2 family before FINKI
+
+Tencent publishes GGUF builds of Hy-MT2 (1.8B: 1.9 GB, Q8_0; 7B: 4.6 GB, Q4_K_M), listed in `infra/models-laptop.txt`. Served by a second `llama-server` (e.g. port 8081) and pointed to by a `models.yaml` entry like `local-small-mt`, they let us check Hy-MT2's prompt format and its handling of the five statement formulas before the pilot.
 
 ## Switching to stronger models later
 
-- **FINKI:** start the vLLM servers and the NLLB service with [infra/slurm/serve_models.sbatch](../slurm/serve_models.sbatch); the runner reads the `*_BASE_URL` variables from the job (or `.env` through an SSH tunnel). Use `pilot.yaml`.
+- **FINKI:** start the vLLM servers and the NLLB service with [infra/slurm/serve_models.sbatch](../slurm/serve_models.sbatch); the runner reads the `*_BASE_URL` variables from the job (or `.env` through an SSH tunnel). Start with `smoke-finki.yaml`.
 - **Hosted API:** set `REMOTE_BASE_URL`, `REMOTE_MODEL` and `REMOTE_API_KEY` in `.env` and use `model: remote-dev`. This sends the prompts to an outside service, so use it for quick tests only, not for the study's results.

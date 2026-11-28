@@ -4,38 +4,51 @@ Tracks every step from planning to submission. Updated after each step. Legend: 
 
 Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20 Dec.
 
+## Now: what is waiting on whom (28 Nov)
+
+| What | Who | By |
+|---|---|---|
+| Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
+| Hugging Face token; request TranslateGemma access (approved by hand); accept the CometKiwi licence | **you** | now |
+| Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
+| Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
+| Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
+| While waiting: Hy-MT2 prompt check on the laptop, translator-comparison and TranslateGemma scripts, analysis code on the smoke logs, paper skeleton | me | Sun 29 Nov – Wed 2 Dec |
+
 ## 0. Planning (done 25 Nov)
 
 - [x] Confirm MIPRO deadline and format (6 pages incl. references, LaTeX template)
 - [x] Related-work search and novelty check
 - [x] Study design: 12 conditions × 2 persona pairings, metrics, statistics ([PLAN.md](PLAN.md))
 - [x] Scenario "Ostra River crisis" calibrated by script ([planning/scenario_check.py](planning/scenario_check.py))
-- [x] ~~$20 budget plan~~ superseded on 26 Nov by the FINKI-only plan; compute and storage estimate in [planning/compute_model.py](planning/compute_model.py)
+- [x] ~~$20 budget plan~~ superseded on 26 Nov by the FINKI-only plan; compute and storage estimate in [planning/compute_model.py](planning/compute_model.py) (v2 on 28 Nov, from measured tokens)
 - [x] Architecture spec ([ARCHITECTURE.md](ARCHITECTURE.md))
 
-## 1. Blockers to clear by Mon 30 Nov
+## 1. Blockers
 
 - [x] FINKI-only model line-up researched (26 Nov); request drafted in [docs/requests/finki-gpu-request.md](docs/requests/finki-gpu-request.md)
-- [x] PLAN.md (v3) and ARCHITECTURE.md (v2) rewritten for open models on FINKI GPUs, marked **proposed, not confirmed** (26 Nov)
-- [ ] **(you)** Send Part A of the request to the OSC lab (with supervisor) and Part B to the supervisor/co-authors
-- [ ] **(you)** FINKI answer: allocation, job limits, internet on GPU nodes, vLLM allowed, storage quota
+- [x] PLAN.md and ARCHITECTURE.md for open models on FINKI GPUs, marked **proposed, not confirmed** (26 Nov); v4/v3 with the laptop measurements (28 Nov)
+- [x] **(you)** First request sent; FINKI answered 28 Nov: the GPUs are busy, something may free up Mon 30 Nov
+- [x] Follow-up written (Part C of the request, 28 Nov): 2× A100 80 GB are enough, 11–29 h of computing in jobs of any length, 200 GB storage (300 GB with BF16 copies)
+- [ ] **(you)** Send the follow-up, Mon 30 Nov morning
+- [ ] **(you)** FINKI answer: slot dates, job limits, internet and download speed on the login node, vLLM in jobs, Apptainer, storage quota
+- [ ] **(you)** Fallback decision if there is no slot, by Wed 2 Dec 18:00 (PLAN.md §11)
 - [ ] **(you)** Find a Russian reviewer (~10 h); guide in [docs/russian-review/README.md](docs/russian-review/README.md)
-- [ ] Models confirmed after the pilot (3–4 Dec)
-- [ ] ~~Anthropic account with $20 credits~~ not needed (no external AI services)
-- [ ] **(you)** Hugging Face account; accept licences for gated models (CometKiwi, Gemma/TranslateGemma)
+- [ ] **(you)** Hugging Face account and token; request access to `google/translategemma-27b-it` (manual approval); accept the licence of `Unbabel/wmt22-cometkiwi-da`
 - [ ] **(you)** Author list; Overleaf or local LaTeX
+- [ ] Models confirmed by the pilot gates (Fri 4 Dec)
+- [ ] ~~Anthropic account with $20 credits~~ not needed (no external AI services)
 
 ## 2. Build: step 1, repo and scenario (Thu 26 Nov)
 
 - [x] Git repo initialised, personal identity set for this repo only, remote `origin` added
-- [x] `.gitignore` (secrets, venv, logs, model weights), `.env.example`, `README.md`
-- [x] Repo layout from ARCHITECTURE.md §3 (`configs/`, `src/negmt/`, `analysis/`, `infra/`, `tests/`, `paper/`)
+- [x] `.gitignore` (secrets, venv, logs, model weights), `.env.example`, `README.md`; `.gitattributes` keeps shell scripts in Unix line endings (28 Nov)
+- [x] Repo layout from ARCHITECTURE.md §7 (`configs/`, `src/negmt/`, `analysis/`, `infra/`, `tests/`, `paper/`)
 - [x] `pyproject.toml` and local virtual environment `.venv`
 - [x] `configs/scenario/ostra.yaml`: 6 issues, EN/RU labels (RU to be checked by the reviewer), points, BATNAs
 - [x] `src/negmt/scenario.py`: load scenario, utility of a deal, Pareto frontier, Nash point, ZOPA
-- [x] `tests/test_scenario.py`: reproduces planning numbers (15,625 deals, 32 Pareto-optimal, split 55/50, max joint 140, Nash 68/72, ZOPA 32.7%); 16 tests passing
-- [x] First commit (26 Nov)
-- [x] Pushed to GitHub as petarpetreski24 (no Claude co-author line; repo-only git identity)
+- [x] `tests/test_scenario.py`: reproduces planning numbers (15,625 deals, 32 Pareto-optimal, split 55/50, max joint 140, Nash 68/72, ZOPA 32.7%)
+- [x] First commit (26 Nov), pushed to GitHub as petarpetreski24 (no Claude co-author line; repo-only git identity)
 
 ## 3. Build: step 2, protocol and orchestrator with fakes (done 26 Nov)
 
@@ -46,102 +59,119 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] `channel.py` + `translation/{base,identity,roundtrip,fake}.py`: pass, translate, round-trip, with every case logged
 - [x] `llm/{base,fake}.py`: fake negotiator that reads offers from the delivered text; scripted LLM for retry tests
 - [x] `agent.py`: context, model call, validation (schema, options, accept rules, message language), up to 2 retries; `langcheck.py`
-- [x] `prompts.py`: prompt-builder interface + plain placeholder (real templates in step 3)
+- [x] `prompts.py`: prompt-builder interface + plain placeholder
 - [x] `orchestrator.py`: full negotiation → records, comprehension per turn, outcome scoring, JSONL log
-- [x] Tests: 75 passing (protocol, routing, agent validation, cells, end-to-end for all 12 cells × 2 pairings, illusory agreement via corrupting translator, timeout, walk-away, error)
+- [x] Tests: end-to-end for all 12 cells × 2 pairings, illusory agreement via corrupting translator, timeout, walk-away, error
 
 ## 4. Build: step 3, English materials (done 26 Nov)
 
 - [x] System, turn and retry prompt templates (EN) in `configs/prompts/`, rendered by `TemplatePromptBuilder` (layers: situation + persona + score table + rules; no mention of translation)
 - [x] Hawk and Dove personas (EN) in `configs/personas/`
 - [x] Role situation briefs (EN) in `configs/roles/`
-- [x] Briefing books: 12 documents per country (EN, ~2,300 words, 46 chunks with IDs like `aldoria/07-world-bank#c2`); `corpus.py` loader and EN/RU alignment check
-- [x] Tests: 92 passing (prompts for every role × persona × dialogue language, no leak of the other side's scores, briefings never state points, chunking)
+- [x] Briefing books: 12 documents per country (EN, ~2,300 words, 2 sections each, so 24 sections per country and 48 in total, with IDs like `aldoria/07-world-bank#c2`); `corpus.py` loader and EN/RU alignment check
 - [x] Fixes found while translating (27 Nov): two English lines lacked "the" before "Republic of …"; the score table now names each issue's JSON key (`key "filling"`) in both languages, so an agent cannot mix up which number belongs to which issue
 - [ ] **(you)** Team review of materials: [configs/roles](configs/roles), [configs/personas](configs/personas), [configs/corpora](configs/corpora), [configs/prompts/system.en.j2](configs/prompts/system.en.j2)
 
-## 5. Build: step 4, model clients (started 26 Nov)
+## 5. Build: step 4, model clients (done 26–28 Nov)
 
-- [x] `llm/openai_compat.py` for vLLM / Ollama: JSON-schema output, model-specific switches (thinking off), seeds, retries with backoff, `<think>` stripping
+- [x] `llm/openai_compat.py`: JSON-schema output (vLLM form and llama.cpp's `json_object` form), model-specific switches (thinking off), seeds, retries with backoff, `<think>` stripping, `models()` to see what a server serves
 - [x] `cache.py`: content-addressed response cache (`CachedLLM`), keyed by model, prompts, schema, seed, temperature
-- [x] `configs/models.yaml`: proposed FINKI models (not confirmed), plus an Ollama entry for a laptop smoke test
+- [x] `configs/models.yaml`: proposed FINKI models (not confirmed) with checkpoints and stable served names; laptop stand-ins; `remote-dev` for any hosted API
 - [x] ~~`llm/anthropic_client.py` and `budget.py` envelopes~~ dropped (no external AI services)
-- [ ] One real negotiation against a vLLM/Ollama server (needs FINKI access)
+- [x] Real negotiations against a real model server: 12 on the laptop with llama.cpp (28 Nov)
+- [ ] The same against vLLM on FINKI (`smoke-finki.yaml`)
 
-## 6. Build: step 5, retrieval (Sun 29 Nov)
+## 6. Build: step 5, retrieval (done 28 Nov)
 
-- [x] `rag.py` (28 Nov): pluggable embedder (BGE-M3 through sentence-transformers; hashing fallback with no model), vectors cached on disk, top-3 per turn from the agent's own briefing book in its instruction language; wired into the runner (`retrieval: {embedder: …}` in the experiment)
-- [x] Tests: relevant section found in EN and RU, cache reused, one retriever per role and language, excerpts logged per turn
+- [x] `rag.py`: pluggable embedder (BGE-M3 through sentence-transformers, folder from `BGE_M3_PATH`; hashing fallback with no model), vectors cached on disk, top-3 per turn from the agent's own briefing book in its instruction language; wired into the runner (`retrieval: {embedder: …}`)
+- [x] Sections already shown to an agent are left out (the smoke run had 43% repeats)
+- [x] BGE-M3 on the laptop CPU: cross-language retrieval works (an English query finds the right Russian section and vice versa)
+- [x] Tests: relevant section in EN and RU, cache reused, one retriever per role and language, no section shown twice
 
-## 7. Build: step 6, translation (Mon 30 Nov)
+## 7. Build: step 6, translation (done 28 Nov, except TranslateGemma)
 
 - [x] `translation/identity.py`, `roundtrip.py` (done in step 2)
-- [x] `translation/nllb.py` + `infra/mt_service.py` (28 Nov): HTTP service, sentence splitting, language codes, retries; same service on the laptop (600M) and FINKI (3.3B)
-- [x] `translation/openai_mt.py` (28 Nov): any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2 in the pilot)
-- [ ] Back-translation client for TranslateGemma 27B (check its structured prompt through vLLM)
-- [x] Number-preservation check: every translated message records the numbers it lost or gained (`numbers_missing`, `numbers_extra`, 28 Nov)
-- [x] NLLB tested on laptop CPU (28 Nov): distilled-600M through `infra/mt_service.py`, 5–8 s per message, numbers kept. First real sign of the trap: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
-- [x] BGE-M3 on laptop CPU (28 Nov): cross-language retrieval works (an English query finds the right Russian section and vice versa)
-- [x] Local negotiator: `llama-server.exe` with Qwen3-4B-Instruct (started by you, 28 Nov); `--check` passes for model, both translators and BGE-M3
-- [x] Quick smoke run (`smoke-local-llm.yaml`, 28 Nov): 5 negotiations (A1, A2, B3 ×2, C2), 0 crashes, 0 retries, every agent in its dialogue language, ~2–3 min per reply on CPU (59 min total). All ended in walk-away (Hawk, 4-message limit). The number check caught a real MT error ("500 million" → «50 миллионов») and two false flags (digits written as words). Stand-in results only; not reported
-- [x] Full smoke run (`smoke-local.yaml`, 28 Nov): 7 negotiations (A1, A2, B2 ×2 with NLLB, B3 ×2 with the LLM translator, C1 NLLB round trip) with BGE-M3 retrieval: 0 crashes, 0 retries, all in the right languages, 74 min. All walk-aways again. NLLB quirks seen: «Республика Альдория» → "Republic of Aldour", «семилетний» misspelled «Семьлетний»; remaining number flags are mostly "5-year" → «пятилетний» (one word, not read as a number). Stand-in results only
-- [x] Number check reads numbers written as words in both languages (seven, «семь», «двадцать три»): false flags in the quick smoke logs fell from 8 to 3; the real 500 → 50 error is still caught
+- [x] `translation/nllb.py` + `infra/mt_service.py`: HTTP service, sentence splitting, language codes, retries, `/health` reporting the model; same service on the laptop (600M) and FINKI (3.3B)
+- [x] `translation/openai_mt.py`: any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2)
+- [x] Number-and-unit check on every translated message (`numbers_missing`, `numbers_extra`): number + unit (volume, money, percent, years) in both languages, digits, words and compound adjectives. On the smoke logs: 17 of 48 translations flagged, all real errors; the first digits-only version had 11 false alarms out of 12 and missed every unit error
+- [x] NLLB tested on laptop CPU: 5–8 s per message alone, ~30 s next to the chat model. The trap appeared at once: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
+- [ ] Back-translation client for TranslateGemma 27B (structured prompt through vLLM, or the model card's recipe)
+- [ ] Translator-comparison script for gate G8 (200 pilot sentences, both directions: CometKiwi, number-and-unit errors, the five statement formulas)
+- [ ] Check Hy-MT2's prompt format on the laptop with Tencent's GGUF build (`infra/models-laptop.txt`)
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 
 - [x] Reviewer guide: what to check, glossary, the five statement formulas ([docs/russian-review/README.md](docs/russian-review/README.md))
 - [x] Russian drafts (27 Nov): instructions, turn and retry messages, error messages, personas, country briefs, 24 briefing documents, labels (205 segments, ~3,400 words)
 - [x] ~~Two independent drafts + diff~~ replaced by a stronger check: a second draft from the same assistant is not independent, and a generic MT draft differs in wording everywhere, so a diff would flag every row. Instead:
-  - automatic checks on every segment (numbers, template code, glossary, leftover English, no mention of translation, structure): all pass
+  - automatic checks on every segment (numbers, template code, glossary, leftover English, no mention of translation, structure): all pass (re-run 28 Nov with the new number check)
   - machine back-translation with Opus-MT, a system the study does not use: median chrF 66; 3 longer rows flagged for a closer look; it also exposed 5 ambiguous phrasings, now fixed
 - [x] Code for Russian: plural endings after numbers, genitive country names, retry messages worded in the instruction language (`errors.py`, `configs/prompts/errors.yaml`)
 - [x] Review spreadsheet [docs/russian-review/review-sheet.xlsx](docs/russian-review/review-sheet.xlsx): flags, translator's notes, glossary, example prompt; `python -m negmt.review apply` writes corrections back
 - [ ] **(you)** Send the guide and the spreadsheet to the reviewer
-- [ ] **(you)** Reviewer's corrections by Wed 2 Dec
+- [ ] **(you)** Reviewer's corrections by Wed 2 Dec (if late: pilot on the drafts, main runs wait)
 - [ ] Apply the corrections, re-run the checks, update the glossary
 
-## 9. FINKI setup (Mon 30 Nov – Wed 2 Dec)
+## 9. Laptop stack and smoke runs (done 28 Nov)
 
+- [x] Stand-ins in the study's roles ([infra/local/README.md](infra/local/README.md)): llama.cpp `llama-server` (official CPU build b12831; the `llama-cpp-python` wheel crashes on this CPU) with Qwen3-4B-Instruct; NLLB-600M service; BGE-M3
+- [x] **(you)** Started `llama-server` (running a newly downloaded program was blocked for me)
+- [x] Quick smoke run (`smoke-local-llm.yaml`): 5 negotiations (A1, A2, B3 ×2, C2)
+- [x] Full smoke run (`smoke-local.yaml`): 7 negotiations (A1, A2, B2 ×2 with NLLB, B3 ×2 with the LLM translator, C1) with BGE-M3
+- [x] Results (stand-ins only, never reported): 84 replies, 0 crashes, 0 retries, 100% right language for messages and plans, 0 mentions of translation; 15–29 min per negotiation on CPU; all 12 ended in a walk-away (4-message limit); 4 of 12 were missed deals; misreads concentrated on monitoring (16/72) and the joint statement (19/72); 17 of 48 translations changed a number or unit
+- [x] Fixes from them: number-and-unit check; no repeated briefing sections; one progress line per run with time left; `python -m negmt.summary` with the pilot-gate numbers; `_serving-*.json` with the checkpoint behind each name; several negotiators in one experiment
+- [x] Measured for planning: prompt tokens with the real tokenizers (system prompt 1,454 EN / 1,770 RU; ~640 / ~835 per turn; longest context ~11k), memory per conversation from the models' configs, checkpoint sizes from Hugging Face → compute model v2
+
+## 10. FINKI setup (first days of access)
+
+- [x] Job script [infra/slurm/serve_models.sbatch](infra/slurm/serve_models.sbatch): 4-GPU and 2-GPU layouts, FP8 negotiators, served names, waits for every server, `--check`, runners in parallel; untested until access
+- [x] Pinned download manifests (157 GB proposed set, 118 GB BF16 fallback) and the resumable [infra/fetch_models.sh](infra/fetch_models.sh) (tested on small files: downloads, reports 404, skips finished files)
+- [x] Experiments: [smoke-finki.yaml](configs/experiments/smoke-finki.yaml) 24 runs, [pilot.yaml](configs/experiments/pilot.yaml) 360, [aa-test.yaml](configs/experiments/aa-test.yaml) 40, [main.yaml](configs/experiments/main.yaml) 1,920
 - [ ] **(you)** eduVPN + SSH key working
-- [ ] Apptainer vLLM image, model weights downloaded
-- [~] `infra/slurm/serve_models.sbatch` written (28 Nov): 3 vLLM servers + NLLB service + runner in one job; untested until access. `infra/tunnel.sh` (fallback) to do
-- [ ] Smoke run: 1 real negotiation per cell
+- [ ] Clone the repo and create the environment on the front node
+- [ ] Download the weights on the login node: `bash infra/fetch_models.sh infra/models-finki.txt $PROJECT/models`
+- [ ] Apptainer vLLM image; check that it loads both negotiator architectures and how the text-only flag is spelled
+- [ ] FINKI smoke run (`smoke-finki.yaml`): pass if 0 crashes, every reply valid within 2 retries, every message in its dialogue language, 5 opening messages read sensibly
+- [ ] `infra/tunnel.sh` (only if we need to reach the servers from the laptop)
 
-## 10. Runner (Tue 1 Dec)
+## 11. Runner (done 26–28 Nov)
 
-- [x] `runner.py`: experiment YAML → grid (960 runs for the full design), ~32 concurrent negotiations, resume by skipping logged runs, crashes reported without logs, `--dry-run` CLI
-- [x] `configs/experiments/pilot.yaml` (90 runs) and `aa-test.yaml` (C1 with identity translator)
-- [x] Tests: 48 fake runs in parallel, lose 5 logs and resume, crash reporting; 103 tests passing in total
-- [x] Recheck (26 Nov) fixed: logs now store both system prompts and every turn message; Nash product only for deals above both BATNAs, plus `below_batna` flag; extra confirmation turn no longer says "Message 11 of 10"; cache writes can't collide; runner reads `.env`; `.env.example` and ports aligned with `models.yaml`; 107 tests passing
+- [x] `runner.py`: experiment YAML → grid, up to 48 concurrent negotiations, resume by skipping logged runs, crashes reported without logs, `--dry-run`, `--check`, one or several negotiators per experiment, progress per run
+- [x] Recheck (26 Nov) fixed: logs store both system prompts and every turn message; Nash product only for deals above both BATNAs, plus `below_batna`; the confirmation turn no longer says "Message 11 of 10"; cache writes can't collide; runner reads `.env`; ports aligned with `models.yaml`
+- [x] Tests: 209 passing in total (28 Nov)
 
-## 11. Pilot and freeze (Thu 3 – Fri 4 Dec)
+## 12. Pilot and freeze (Thu 3 – Fri 4 Dec)
 
-- [ ] ~10 runs per key cell; A/A test with identity channel
-- [ ] Calibrate BATNAs to 60–80% EN–EN agreement
-- [ ] Translator comparison: NLLB vs Hy-MT2 vs TranslateGemma on ~200 EN↔RU sentences
-- [ ] Choose main negotiator (Qwen3.8-27B or Gemma 4 31B); measure real speed; BF16 or FP8
-- [ ] Freeze design and analysis plan, git tag `v1.0-frozen`
+- [ ] Pilot: 360 runs (A1, A2, B1, B2, B3, C1 × P1, P2 × 10 × 2 negotiators) and the A/A test (40)
+- [ ] Translator comparison (gate G8): NLLB vs Hy-MT2 vs TranslateGemma on 200 EN↔RU sentences from the pilot
+- [ ] Gates G1–G9 from `python -m negmt.summary logs/pilot` (PLAN.md §14): format, language, unawareness, calibration (A1 agreement 40–80%), missed deals, comprehension, A/A, MT2, speed
+- [ ] If G4 fails: BATNAs 45 → 40 or 50, rerun A1 only (20 runs per model, ~1 h), at most twice
+- [ ] Read 5 transcripts per negotiator in English and Russian (FP8 sanity check)
+- [ ] Confirm the negotiators and MT2; freeze design and analysis plan, git tag `v1.0-frozen`
 
-## 12. Main runs (Sat 5 – Thu 10 Dec)
+## 13. Main runs (Sat 5 – Thu 10 Dec)
 
-- [ ] Negotiator 1 grid: 960 runs
-- [ ] Negotiator 2 grid: 960 runs
-- [ ] Reruns of failed runs; error rate reported
+- [ ] `main.yaml`: 1,920 runs (960 per negotiator), about 4–11 hours of computing
+- [ ] Reruns of crashed runs; error rate reported
+- [ ] `python -m negmt.summary logs/main` archived with the logs
 
-## 13. Analysis (Sat 5 – Tue 15 Dec)
+## 14. Analysis (Sun 29 Nov – Tue 15 Dec)
 
-- [ ] Outcome metrics, concessions (DANS), comprehension
-- [ ] Back-translation, CometKiwi, chrF/BERTScore, number check
-- [ ] LLM judge (Gemma 4 31B on FINKI)
+- [x] Quick summary (`negmt.summary`): validity, language, outcome rates, missed deals, misreads per issue, number/unit errors, tokens, minutes
+- [ ] Outcome metrics, concessions (DANS), comprehension per issue minus the same-language baseline (start on the smoke logs)
+- [ ] Back-translation (always a different system than the forward translation), CometKiwi, chrF/BERTScore
+- [ ] LLM judge (Gemma 4 31B), with the stand-in errors as examples in its guidelines
+- [ ] Optional: offer extraction from every message (sender consistency), 2–5 GPU-hours
 - [ ] **(you)** Reviewer labels 150 messages (9–14 Dec); second judge (Qwen3.8-27B); Cohen's κ
-- [ ] Error→outcome linking
+- [ ] Error→outcome linking (incl. missed deals after misread offers)
 - [ ] Statistics and figures into `paper/`
 
-## 14. Paper (1 – 20 Dec)
+## 15. Paper (1 – 20 Dec)
 
-- [ ] MIPRO LaTeX template in `paper/`
+- [ ] MIPRO LaTeX template in `paper/` (skeleton while waiting for FINKI)
 - [ ] Intro, related work, method drafted by Wed 9 Dec
 - [ ] Results and discussion 14–17 Dec; full draft Thu 17 Dec
+- [ ] Method section states how the Russian materials were produced (drafted with an AI assistant, checked automatically and by back-translation, proofread by a native speaker)
 - [ ] OSC lab acknowledgement sentence included
 - [ ] Internal review, trim to 6 pages, template check (18–19 Dec)
 - [ ] **(you)** Submit via MIPRO portal, Sun 20 Dec

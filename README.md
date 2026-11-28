@@ -19,6 +19,18 @@ pytest
 
 Copy `.env.example` to `.env` and fill in the keys. `.env` is never committed.
 
+## Running negotiations
+
+Models are named in `configs/models.yaml` and reached over an OpenAI-compatible API, so the same experiment runs on the laptop with free stand-ins, on a hosted API, or on FINKI's GPUs.
+
+```bash
+python -m negmt.runner configs/experiments/smoke-local.yaml --check   # ping every model, translator, embedder
+python -m negmt.runner configs/experiments/smoke-local.yaml           # laptop stand-ins: infra/local/README.md
+python -m negmt.summary logs/smoke-local                              # outcomes, validity, misreads, number/unit errors
+```
+
+On FINKI: `sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml` (setup steps in ARCHITECTURE.md §6).
+
 ## Russian materials
 
 The Russian prompts, personas, briefs and briefing documents mirror the English ones and are checked automatically; a native speaker reviews them through a spreadsheet ([docs/russian-review/](docs/russian-review/README.md)).

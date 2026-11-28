@@ -82,7 +82,10 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] Number-preservation check: every translated message records the numbers it lost or gained (`numbers_missing`, `numbers_extra`, 28 Nov)
 - [x] NLLB tested on laptop CPU (28 Nov): distilled-600M through `infra/mt_service.py`, 5–8 s per message, numbers kept. First real sign of the trap: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
 - [x] BGE-M3 on laptop CPU (28 Nov): cross-language retrieval works (an English query finds the right Russian section and vice versa)
-- [ ] **(you)** Local negotiator: start `llama-server.exe` yourself (command in [infra/local/README.md](infra/local/README.md)); running a newly downloaded program was blocked for me. Then `smoke-local.yaml --check` and the smoke run
+- [x] Local negotiator: `llama-server.exe` with Qwen3-4B-Instruct (started by you, 28 Nov); `--check` passes for model, both translators and BGE-M3
+- [x] Quick smoke run (`smoke-local-llm.yaml`, 28 Nov): 5 negotiations (A1, A2, B3 ×2, C2), 0 crashes, 0 retries, every agent in its dialogue language, ~2–3 min per reply on CPU (59 min total). All ended in walk-away (Hawk, 4-message limit). The number check caught a real MT error ("500 million" → «50 миллионов») and two false flags (digits written as words). Stand-in results only; not reported
+- [~] Full smoke run (`smoke-local.yaml`: NLLB, LLM translator, BGE-M3), 7 negotiations
+- [ ] Number check: accept numbers written as words (seven ↔ 7) to cut false flags
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 

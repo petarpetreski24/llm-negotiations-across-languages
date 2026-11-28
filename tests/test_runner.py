@@ -143,3 +143,15 @@ def test_agents_get_briefing_excerpts_in_their_instruction_language(scenario, ce
         assert later, s.run_id  # every reply after the first has a message to search with
         for t in later:
             assert len(t.retrieved) == 3 and all(cid.startswith(f"{t.speaker}/") for cid in t.retrieved)
+
+
+def test_summary_of_a_log_folder(scenario, cells, tmp_path, capsys):
+    from negmt.summary import main as summary_main, summarize
+
+    variants, pairings = cells
+    e = exp(tmp_path, reps=1, cells=["A1", "B2"], persona_pairings=["P1"])
+    run_experiment(e, scenario, plan_runs(e, variants, pairings), *factories(scenario), PlainPromptBuilder())
+    rows = summarize(e.log_dir)
+    assert len(rows) == 3 and {r["status"] for r in rows} == {"deal"}
+    assert all(r["read"] > 0 and r["retries"] == 0 for r in rows)
+    assert summary_main([e.log_dir]) == 0 and "3 runs" in capsys.readouterr().out

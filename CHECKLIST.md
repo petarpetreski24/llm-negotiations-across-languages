@@ -80,7 +80,9 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] `translation/openai_mt.py` (28 Nov): any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2 in the pilot)
 - [ ] Back-translation client for TranslateGemma 27B (check its structured prompt through vLLM)
 - [x] Number-preservation check: every translated message records the numbers it lost or gained (`numbers_missing`, `numbers_extra`, 28 Nov)
-- [ ] NLLB tested on laptop CPU (distilled-600M); PyTorch CPU and transformers are installed in `.venv` (27 Nov)
+- [x] NLLB tested on laptop CPU (28 Nov): distilled-600M through `infra/mt_service.py`, 5–8 s per message, numbers kept. First real sign of the trap: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
+- [x] BGE-M3 on laptop CPU (28 Nov): cross-language retrieval works (an English query finds the right Russian section and vice versa)
+- [ ] **(you)** Local negotiator: start `llama-server.exe` yourself (command in [infra/local/README.md](infra/local/README.md)); running a newly downloaded program was blocked for me. Then `smoke-local.yaml --check` and the smoke run
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 

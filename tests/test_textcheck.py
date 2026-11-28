@@ -49,3 +49,13 @@ def test_translation_mentions():
 
 def test_number_words():
     assert tc.number_words("in thirty days, within Six months, a third of workers") == ["thirty", "six", "third"]
+
+
+def test_numbers_written_as_words():
+    assert tc.numbers("filling over seven years, twenty-three million people", "en") == {"7": 1, "23": 1}
+    assert tc.numbers("заполнение за семь лет, двадцать три миллиона человек", "ru") == {"7": 1, "23": 1}
+    assert tc.number_mismatch("over 7 years", "за семь лет") == ([], [])
+    assert tc.number_mismatch("from three to five years", "от трёх до пяти лет") == ([], [])
+    assert tc.numbers("a three-year period, one of them", "en") == {}  # compound adjective; "one" skipped
+    assert tc.numbers("пятнадцатилетний срок", "ru") == {}
+    assert tc.numbers("в течение шестнадцати месяцев", "ru") == {"16": 1}

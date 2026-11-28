@@ -85,7 +85,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] Local negotiator: `llama-server.exe` with Qwen3-4B-Instruct (started by you, 28 Nov); `--check` passes for model, both translators and BGE-M3
 - [x] Quick smoke run (`smoke-local-llm.yaml`, 28 Nov): 5 negotiations (A1, A2, B3 ×2, C2), 0 crashes, 0 retries, every agent in its dialogue language, ~2–3 min per reply on CPU (59 min total). All ended in walk-away (Hawk, 4-message limit). The number check caught a real MT error ("500 million" → «50 миллионов») and two false flags (digits written as words). Stand-in results only; not reported
 - [~] Full smoke run (`smoke-local.yaml`: NLLB, LLM translator, BGE-M3), 7 negotiations
-- [ ] Number check: accept numbers written as words (seven ↔ 7) to cut false flags
+- [x] Number check reads numbers written as words in both languages (seven, «семь», «двадцать три»): false flags in the quick smoke logs fell from 8 to 3; the real 500 → 50 error is still caught
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 

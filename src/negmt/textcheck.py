@@ -29,9 +29,57 @@ def _canonical(raw: str, lang: str) -> str:
     return str(int(raw)) if raw.isdigit() else raw
 
 
+_EN_WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen".split()) if i >= 2}  # "one" is skipped: usually a pronoun
+_EN_WORDS.update({w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), start=2)})
+_RU_STEMS = {  # word -> value, all case forms of 2..20 and the tens
+    2: "два две двух двум двумя", 3: "три трёх трех трём трем тремя",
+    4: "четыре четырёх четырех четырём четырем четырьмя", 5: "пять пяти пятью", 6: "шесть шести шестью",
+    7: "семь семи", 8: "восемь восьми восемью восьмью", 9: "девять девяти девятью", 10: "десять десяти десятью",
+    20: "двадцать двадцати двадцатью", 30: "тридцать тридцати тридцатью", 40: "сорок сорока",
+    50: "пятьдесят пятидесяти пятьюдесятью", 60: "шестьдесят шестидесяти", 70: "семьдесят семидесяти",
+    80: "восемьдесят восьмидесяти", 90: "девяносто девяноста",
+}
+_RU_WORDS = {form: value for value, forms in _RU_STEMS.items() for form in forms.split()}
+for _value, _stem in zip(range(11, 20), "одиннадцат двенадцат тринадцат четырнадцат пятнадцат шестнадцат "
+                                        "семнадцат восемнадцат девятнадцат".split()):
+    _RU_WORDS.update({_stem + end: _value for end in ("ь", "и", "ью")})
+_WORD_TOKEN = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+
+
+def _word_numbers(text: str, lang: str) -> list[str]:
+    """Cardinal numbers written as words: "twenty-three" / «двадцать три» -> 23. A word that starts
+    a compound adjective ("three-year") is skipped, as Russian writes those as one word («трёхлетний»)."""
+    table = _EN_WORDS if lang == "en" else _RU_WORDS
+    values, prev_tens = [], False
+    for m in _WORD_TOKEN.finditer(text.lower()):
+        parts = m.group().split("-")
+        v = table.get(parts[0])
+        if v is None:
+            prev_tens = False
+            continue
+        if len(parts) > 1:
+            unit = table.get(parts[1])
+            if v >= 20 and v % 10 == 0 and unit is not None and unit < 10:
+                values.append(v + unit)  # twenty-three
+            prev_tens = False
+            continue  # compound adjective: three-year
+        if prev_tens and v < 10:
+            values[-1] += v  # двадцать три
+            prev_tens = False
+            continue
+        values.append(v)
+        prev_tens = v >= 20 and v % 10 == 0
+    return [str(v) for v in values]
+
+
 def numbers(text: str, lang: str) -> Counter[str]:
-    """Numbers written with digits, e.g. "USD 6.8 billion" (en) and «6,8 млрд» (ru) both give 6.8."""
-    return Counter(_canonical(m.group(), lang) for m in _NUMBER[lang].finditer(text))
+    """Numbers in a text, e.g. "USD 6.8 billion" (en) and «6,8 млрд» (ru) both give 6.8;
+    "seven years" and «семь лет» both give 7."""
+    found = Counter(_canonical(m.group(), lang) for m in _NUMBER[lang].finditer(text))
+    found.update(_word_numbers(text, lang))
+    return found
 
 
 def compare_numbers(source: str, src: str, target: str, tgt: str) -> tuple[list[str], list[str]]:

@@ -108,8 +108,11 @@ def test_config_builds_every_negotiation_translator(monkeypatch):
     assert isinstance(nllb, NLLBServiceTranslator) and nllb.base_url == "http://gpu-node:8003"
     assert isinstance(translator_factory("hy-mt2-7b"), OpenAIMTTranslator)
     assert isinstance(translator_factory("local-small-mt"), OpenAIMTTranslator)
-    with pytest.raises(NotImplementedError):
-        translator_factory("translategemma-27b")  # analysis only
+    from negmt.translation.translategemma import TranslateGemmaTranslator
+
+    monkeypatch.delenv("TRANSLATEGEMMA_PATH", raising=False)
+    tg = translator_factory("translategemma-27b")  # no tokenizer on disk: the server applies the template
+    assert isinstance(tg, TranslateGemmaTranslator) and tg.mode == "parts"
     assert llm_factory("local-small", "aldoria", None) is llm_factory("local-small", "veskaria", None)  # shared
 
     monkeypatch.delenv("REMOTE_BASE_URL", raising=False)

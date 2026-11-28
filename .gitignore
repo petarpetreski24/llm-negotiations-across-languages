@@ -15,6 +15,7 @@ dist/
 logs/
 cache/
 results/raw/
+analysis/out/
 models/
 *.sif
 *.npy

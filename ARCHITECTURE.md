@@ -24,7 +24,7 @@ We are building a **research pipeline**, not an app. A Python program (the *runn
 | 8 | **Protocol** (`protocol.py`) | Turn order, accept/confirm rules, end of the talks | done |
 | 9 | **Orchestrator** (`orchestrator.py`) | Plays one negotiation end to end and scores it | done |
 | 10 | **Runner** (`runner.py`), **cache** (`cache.py`) | Runs the whole grid in parallel (several negotiators per experiment), resumes after crashes, prints progress, records which checkpoint answered, stores every model reply | done |
-| 11 | **Analysis** (`analysis/`) | Outcome metrics; back-translation, quality scores, LLM judge, human check; statistics and figures | quick summary (`summary.py`) done; the rest Nov 29 – Dec 9 |
+| 11 | **Analysis** (`analysis/`, `backtranslate.py`, `mtcompare.py`, `qe.py`) | Outcome metrics; back-translation, quality scores, LLM judge, human check; statistics and figures | summary, analysis tables/statistics/figures, back-translation and the G8 comparison done 29 Nov (tested with fakes and laptop stand-ins); judge to do |
 | 12 | **Infrastructure** (`infra/`) | NLLB service, laptop stack (`infra/local/`), SLURM job script (4- or 2-GPU layout), download manifests and script, SSH tunnel | laptop stack done and used 28 Nov; FINKI scripts written, untested |
 
 ## 3. How the pieces talk to each other (plain language)
@@ -109,7 +109,7 @@ If we ever want SQL, **DuckDB** (a Python library with no server) can query the 
 ## 6. How it is set up, step by step
 
 1. **Access (you and the supervisor).** OSC lab approval, an eduGAIN login, your SSH key added to the portal, and eduVPN installed on your laptop. You can then log in with `ssh <user>@<front node>`.
-2. **Hugging Face (you).** A free account and a token. Request access to TranslateGemma (approved by hand, so do it early) and accept CometKiwi's licence. The token goes in `.env` on the cluster, never in git.
+2. **Hugging Face (you).** A free account and a token. Request access to TranslateGemma (gated, so do it early) and accept CometKiwi's licence. The token goes in `.env` on the cluster, never in git.
 3. **Code.** On the front node, `git clone` the repository into the project folder and create the Python environment (`pip install -e ".[dev]"`), or use the container from step 5.
 4. **Model weights.** On the front node: `HF_TOKEN=… bash infra/fetch_models.sh infra/models-finki.txt $PROJECT/models` (157 GB at pinned revisions; resumable, restarts stalled transfers, reports HTTP errors). All nodes see the same storage, so the GPU nodes need no internet.
 5. **Container.** `apptainer pull vllm.sif docker://vllm/vllm-openai:<version>`, choosing a version that loads both `Qwen3_5ForConditionalGeneration` and `Gemma4ForConditionalGeneration`; or build it on the laptop with Docker and upload it if the cluster can't pull. The same image serves every model.
@@ -141,7 +141,9 @@ llm-negotiations-across-languages/
 │   ├── protocol.py  orchestrator.py  channel.py  runner.py  cache.py  langcheck.py  logio.py  summary.py
 │   ├── llm/          base.py · openai_compat.py · fake.py
 │   └── translation/  base.py · identity.py · roundtrip.py · nllb.py · openai_mt.py · fake.py
-├── analysis/   metrics.py · stats.py · figures.py · translation_eval/
+│   ├── analysis/     tables.py · stats.py · report.py · figures.py   (python -m negmt.analysis)
+│   ├── backtranslate.py · mtcompare.py (gate G8) · qe.py (CometKiwi)
+├── analysis/out/   generated reports (not committed)
 ├── infra/      mt_service.py (NLLB) · local/README.md (laptop stack) · slurm/serve_models.sbatch · tunnel.sh
 │               fetch_models.sh · make_manifest.py · models-{finki,finki-bf16,laptop}.txt (pinned downloads)
 ├── docs/       requests/ (FINKI request) · russian-review/ (reviewer guide, review sheet, notes, back-translation)
@@ -236,7 +238,7 @@ Every adapter implements `translate(text, src, tgt) -> TranslationResult{text, s
   - translates sentence by sentence (a rule-based splitter: after . ! ? … followed by a capital letter, digit or quote), in one batch per message, using language codes `eng_Latn` / `rus_Cyrl`;
   - the same service runs nllb-200-distilled-600M on the laptop CPU (*measured* 5–8 s per message alone, 30 s next to the chat model) and nllb-200-3.3B on a FINKI GPU.
 - **Hy-MT2-7B:** served by vLLM and called through the chat API with the prompt format from its model card. It translates one whole message, with no extra context.
-- **TranslateGemma 27B** (analysis only, back-translation): its model card requires a structured chat format with language codes. We check in the setup step whether vLLM passes this through, and otherwise call it through a small script using the model card's recipe.
+- **TranslateGemma 27B** (back-translation; MT2 if Hy-MT2 fails G8), `translation/translategemma.py`: its chat template takes one user message whose content is a single entry `{type: text, source_lang_code, target_lang_code, text}`. Default mode `rendered`: the client renders that with the checkpoint's own chat template (`TRANSLATEGEMMA_PATH`) and sends it to `/v1/completions`, so nothing depends on vLLM passing the extra keys through. Mode `parts` sends the structured content to the chat API instead (used when no tokenizer is on disk). Greedy decoding.
 - **Number-and-unit check** (`textcheck.compare_quantities`, on every translated message): each number is read with its unit (volume, money, percent, years) in both languages: digits, words («двадцать три», "five hundred"), compound adjectives ("5-year" = «пятилетний»), the Russian decimal comma and thousands space. Calendar years carry no unit. Mismatches are logged as `numbers_missing` / `numbers_extra` and are candidate semantic errors. In the laptop smoke run it flagged 17 of 48 translated messages, all real errors ("25 bcm" → «25 миллиардов долларов»; bcm → barrels, centimetres, "billion metres"; 500 → 50 million). The first, digits-only version raised 11 false alarms out of 12 flags and missed every unit error.
 
 ### 10.1 The Russian prompt materials
@@ -257,7 +259,7 @@ Retry messages are worded in the agent's instruction language: the agent rejects
 | `gemma-4-31b` | vLLM :8001, `RedHatAI/gemma-4-31B-it-FP8-dynamic` | thinking off, temperature 0.7, seed, JSON schema output |
 | `hy-mt2-7b` | vLLM :8002, `tencent/Hy-MT2-7B` | Hunyuan-MT prompt and sampling (top_k 20, top_p 0.6, repetition penalty 1.05, temperature 0.7), to confirm for Hy-MT2 |
 | `nllb-200-3.3b` | NLLB service :8003, `facebook/nllb-200-3.3B` | beam search (4), sentence by sentence, fp16 |
-| `translategemma-27b` | vLLM :8004, `google/translategemma-27b-it` (analysis; gated) | model card's structured prompt, greedy decoding |
+| `translategemma-27b` | vLLM :8004, `google/translategemma-27b-it` (gated) | model card's structured prompt rendered with its own template, greedy decoding |
 | `local-small` | llama.cpp `llama-server` :8080 (laptop, official CPU build b12831) | development stand-in: Qwen3-4B-Instruct-2507 Q4_K_M (GGUF, CPU), JSON schema through a grammar (`schema_style: json_object`) |
 | `local-small-mt`, `nllb-200-600m` | :8080, NLLB service :8003 (laptop) | stand-ins for MT2 and MT1 |
 | `remote-dev` | any hosted OpenAI-compatible API | optional quick tests only; URL, model and key from `.env` |
@@ -276,6 +278,11 @@ Every experiment names its models; `python -m negmt.runner <experiment> --check`
 - **Settings:** server addresses come from `.env` or the SLURM job's environment.
 
 ## 13. Analysis pipeline
+
+Commands (done and tested 29 Nov, except the judge):
+- `python -m negmt.analysis <log folders> --out <dir> [--labels labels.csv]`: four tables (runs, offers, readings, messages), descriptives per cell, the planned contrasts with Holm correction, translation-attributable misreading per issue, the RU-home advantage, error-to-outcome links, models (logit, Cox, mixed model for concessions, GEE for comprehension; reported as "not estimable" instead of failing on small data) and four figures (PDF + PNG).
+- `python -m negmt.backtranslate <messages.csv> --out <file>`: back-translates every MT message with TranslateGemma, or with NLLB-3.3B when TranslateGemma was the forward system; chrF and the number-and-unit check against the source; optional CometKiwi; resumable.
+- `python -m negmt.mtcompare <pilot logs> --systems hy-mt2-7b translategemma-27b`: gate G8 (number errors, CometKiwi, the statement formulas in `configs/mt_probe.yaml`) and its verdict.
 
 0. **Quick check** (done): `python -m negmt.summary <log folder>` prints, per run and in total, everything the pilot gates need (PLAN.md §14): reply validity, language compliance, outcome rates, missed deals, misreads per issue, number/unit errors, tokens per reply and minutes per run.
 1. **Outcome metrics:**

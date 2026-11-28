@@ -29,6 +29,15 @@ python -m negmt.runner configs/experiments/smoke-local.yaml           # laptop s
 python -m negmt.summary logs/smoke-local                              # outcomes, validity, misreads, number/unit errors
 ```
 
+## Analysis
+
+```bash
+pip install -e ".[analysis]"
+python -m negmt.analysis logs/main --out analysis/out/main               # tables, contrasts, models, figures, report.md
+python -m negmt.backtranslate analysis/out/main/tables/messages.csv --out analysis/out/main/backtranslation.csv
+python -m negmt.mtcompare logs/pilot --systems hy-mt2-7b translategemma-27b --out analysis/out/g8   # pilot gate G8
+```
+
 On FINKI: `sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml` (setup steps in ARCHITECTURE.md §6).
 
 ## Russian materials
@@ -47,7 +56,7 @@ python -m negmt.review apply returned.xlsx
 ```
 configs/    scenario, cells, personas, prompts, briefing corpora, models, experiments
 src/negmt/  negotiation engine (scenario, agents, protocol, channel, runner)
-analysis/   metrics, translation-error analysis, statistics, figures
+analysis/   generated reports (analysis/out/, not committed); the code is in src/negmt/analysis/
 infra/      FINKI deployment (Apptainer, SLURM, tunnel, MT service)
 planning/   calibration and cost scripts
 tests/      unit and end-to-end tests

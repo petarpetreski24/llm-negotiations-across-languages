@@ -21,6 +21,8 @@ review = ["openpyxl>=3.1"]
 # local CPU translation (review back-translation; NLLB smoke test). Install PyTorch first:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 localmt = ["transformers>=4.40,<5", "sentencepiece>=0.2", "sacremoses>=0.1"]
+# analysis: python -m negmt.analysis / backtranslate / mtcompare (CometKiwi also needs unbabel-comet)
+analysis = ["pandas>=2.2", "numpy>=1.26", "scipy>=1.11", "statsmodels>=0.14", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

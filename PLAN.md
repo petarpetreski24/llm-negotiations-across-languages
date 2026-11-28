@@ -126,7 +126,7 @@ The pair contrasts classic MT with LLM translation, and a weaker system with a s
 | Negotiator 2 | Gemma 4 31B, thinking off: `RedHatAI/gemma-4-31B-it-FP8-dynamic` | 33.3 GB | Google | Apache 2.0 |
 | MT1 | `facebook/nllb-200-3.3B` | 17.6 GB | Meta | CC-BY-NC (research use) |
 | MT2 | `tencent/Hy-MT2-7B` | 16.1 GB | Tencent | Apache 2.0 |
-| Back-translation | `google/translategemma-27b-it` | 54.9 GB | Google | Gemma terms, **gated with manual approval** |
+| Back-translation | `google/translategemma-27b-it` | 54.9 GB | Google | Gemma terms, **gated** (Hugging Face: reviewed by Google) |
 | Error judge | Gemma 4 31B (as above) | – | Google | Apache 2.0 |
 | Second judge (150-message check) | Qwen3.8-27B (as above) | – | Alibaba | Apache 2.0 |
 | Retrieval | `BAAI/bge-m3` | 2.3 GB | BAAI | MIT |
@@ -255,7 +255,8 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - **Rounds:** Kaplan-Meier curves and a Cox model.
 - **Utility:** permutation tests and bootstrap intervals with effect sizes.
 - **Concessions:** mixed model, offer utility ~ round x condition + (1|run).
-- **Comprehension:** mixed logistic model on issue readings, misread ~ condition x issue + (1|run).
+- **Comprehension:** logistic GEE on issue readings, misread ~ condition + issue, exchangeable correlation within runs (more robust than a mixed logistic model at these sizes); translation-attributable misreading with a bootstrap over whole runs.
+- **Code:** `python -m negmt.analysis <logs> --out <dir>` produces every number above (tables, contrasts with Holm correction, models, figures); tested on the smoke logs and on fake negotiations with known outcomes.
 - **Holm correction** across the planned contrasts:
   - A1 vs A2
   - the Block A 2x2
@@ -332,7 +333,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - Label 150 messages between 9 and 14 Dec (5-6 h, after a 30-minute calibration).
   - Check the paper's Russian examples by 17 Dec (30 min).
 - **FINKI access:** first request answered 28 Nov (GPUs busy). Send the Part C follow-up on Mon 30 Nov. Then eduVPN and an SSH key.
-- **Hugging Face:** an account and token, access to TranslateGemma (approved by hand, so request it now) and CometKiwi's licence.
+- **Hugging Face:** an account and token, access to TranslateGemma (gated; request it now) and CometKiwi's licence.
 - **Writing:** section owners still to be assigned.
 
 ## 17. Risks
@@ -360,7 +361,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - MIPRO deadline and format.
 - FINKI hardware (2 nodes x 4 A100 80 GB, SLURM, eduVPN, Apptainer) and the access process (open calls, reviewed every two months).
 - From the model cards: Qwen3.8-27B (Apache 2.0, thinking switchable, vLLM support), Gemma 4 31B (Apache 2.0, 35+ languages out of the box), TranslateGemma 27B (Gemma terms, 55 languages), Hy-MT2-7B (Apache 2.0, Russian listed, vLLM documented), NLLB-200 (CC-BY-NC).
-- **On Hugging Face (28 Nov):** every proposed checkpoint exists, with the sizes in §8; Qwen publishes an official FP8 build; Red Hat publishes FP8 builds of Gemma 4 31B; TranslateGemma is gated with manual approval; Tencent publishes Hy-MT2 GGUF builds.
+- **On Hugging Face (28 Nov):** every proposed checkpoint exists, with the sizes in §8; Qwen publishes an official FP8 build; Red Hat publishes FP8 builds of Gemma 4 31B; TranslateGemma is gated: Hugging Face lists access as reviewed by Google, though the card says requests are processed immediately; Tencent publishes Hy-MT2 GGUF builds.
 - **From the models' configuration files (28 Nov):** Qwen3.8-27B keeps a full per-token cache in only 16 of its 64 layers (the rest are linear attention); Gemma 4 31B in 10 of 60 (the rest use a 1,024-token window). Hence the conversation counts in §8.
 - **Measured (28 Nov):** prompt and reply sizes with the real tokenizers; the whole pipeline end to end with real (small) models on the laptop: llama.cpp with server-enforced JSON, NLLB-600M through the service, BGE-M3 retrieval across languages.
 - WMT26 error-detection ranking (Gemma 4 31B F1 32.9 vs Gemini 3.6 Flash 34.1 vs GPT-5.6 Sol 32.0).
@@ -372,7 +373,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 **Not yet verified:**
 - The Russian quality of Qwen3.8-27B, Gemma 4 and TranslateGemma (their cards don't name Russian), and whether FP8 changes it.
 - Hy-MT2's quality claims (self-reported) and its prompt format.
-- How TranslateGemma's special prompt format works through vLLM's chat API.
+- How TranslateGemma's special prompt format works through vLLM's chat API. The client renders the prompt with the checkpoint's own chat template and sends it as a plain completion, so this no longer blocks anything.
 - Which vLLM version loads both negotiator architectures; prefix caching for hybrid (linear-attention) models.
 - FINKI job limits, internet access, download speed and quotas.
 - The real throughput on A100s.
@@ -382,7 +383,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | # | Item | Who | When |
 |---|---|---|---|
 | 1 | Send the Part C follow-up to FINKI | you (with the supervisor) | Mon 30 Nov, morning |
-| 2 | Hugging Face token; request access to TranslateGemma; accept the CometKiwi licence | you | now (manual approval takes time) |
+| 2 | Hugging Face token; request access to TranslateGemma; accept the CometKiwi licence | you | now (may need Google's review) |
 | 3 | Find the Russian reviewer; send the guide and the sheet | you | Mon 30 Nov |
 | 4 | Choose the fallback if FINKI has no slot (A, B or C, §11) | you | Wed 2 Dec, 18:00 |
 | 5 | Author list; Overleaf or local LaTeX | you | Mon 30 Nov |

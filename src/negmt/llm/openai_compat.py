@@ -59,7 +59,14 @@ class OpenAICompatClient:
     # -- generic chat call (also used by LLM-based translators) --
 
     def chat(self, messages: list[dict[str, Any]], **params: Any) -> tuple[str, dict[str, int], float]:
-        body = {"model": self.served_name, "messages": messages, "max_tokens": self.max_tokens}
+        return self._post("chat/completions", {"messages": messages}, params)
+
+    def complete(self, prompt: str, **params: Any) -> tuple[str, dict[str, int], float]:
+        """Plain text completion of an already formatted prompt (e.g. one rendered with the model's own chat template)."""
+        return self._post("completions", {"prompt": prompt}, params)
+
+    def _post(self, endpoint: str, payload: dict[str, Any], params: dict[str, Any]) -> tuple[str, dict[str, int], float]:
+        body = {"model": self.served_name, **payload, "max_tokens": self.max_tokens}
         body.update(self.sampling)
         body.update(self.extra_body)
         body.update({k: v for k, v in params.items() if v is not None})
@@ -68,13 +75,14 @@ class OpenAICompatClient:
         last: Exception | None = None
         for attempt in range(self.max_retries + 1):
             try:
-                r = self._http.post(f"{self.base_url}/chat/completions", json=body)
+                r = self._http.post(f"{self.base_url}/{endpoint}", json=body)
                 if r.status_code in _RETRY_STATUS:
                     raise LLMServerError(f"HTTP {r.status_code}: {r.text[:200]}")
                 if r.status_code >= 400:  # client errors are not retried
                     raise ValueError(f"HTTP {r.status_code}: {r.text[:500]}")
                 data = r.json()
-                text = data["choices"][0]["message"].get("content") or ""
+                choice = data["choices"][0]
+                text = (choice["message"].get("content") if "message" in choice else choice.get("text")) or ""
                 usage = data.get("usage") or {}
                 return (
                     _THINK.sub("", text).strip(),

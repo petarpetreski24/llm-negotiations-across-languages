@@ -42,7 +42,7 @@ LAYOUT=${LAYOUT:-4}
 cd "$PROJECT"
 mkdir -p logs
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1   # GPU nodes may have no internet: everything loads from $WEIGHTS
-export BGE_M3_PATH=$WEIGHTS/BAAI/bge-m3
+export BGE_M3_PATH=$WEIGHTS/BAAI/bge-m3 TRANSLATEGEMMA_PATH=$CANDIDATE BACKTRANSLATE_BASE_URL=http://localhost:8004/v1
 export NEGOTIATOR_BASE_URL=http://localhost:8000/v1 NEGOTIATOR2_BASE_URL=http://localhost:8001/v1
 export MT2_BASE_URL=http://localhost:8002/v1 NLLB_BASE_URL=http://localhost:8003
 
@@ -67,7 +67,7 @@ else
   serve 1 8001 gemma-4-31b "$NEG2" 0.90 "${TEXT_ONLY[@]}"
   serve 2 8002 hy-mt2-7b "$MT2" 0.50
   MT_GPU=2
-  if [ "${MT_CANDIDATE:-0}" = 1 ]; then serve 3 8004 translategemma-27b "$CANDIDATE" 0.90; fi
+  if [ "${MT_CANDIDATE:-0}" = 1 ]; then serve 3 8004 translategemma-27b "$CANDIDATE" 0.90 "${TEXT_ONLY[@]}"; fi
 fi
 CUDA_VISIBLE_DEVICES=$MT_GPU python infra/mt_service.py --model "$NLLB" --device cuda --port 8003 > logs/nllb.log 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT

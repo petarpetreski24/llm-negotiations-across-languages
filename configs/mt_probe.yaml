@@ -1,0 +1,22 @@
+# Pilot gate G8 (PLAN.md §14): do the MT2 candidates keep the statement formulas apart?
+# The formulas are the joint-statement options in configs/scenario/ostra.yaml; their strength falls
+# from 0 to 3, and options 0 and 1 are the pair most often merged (both -> «признаёт», or both -> "recognizes").
+# `formula` = the option index the sentence carries; `contrast` sentences carry options 0 and 1 together.
+sentences:
+  - {id: f0, formula: 0, en: "The joint statement recognizes Veskaria's historical rights.",
+     ru: "Совместное заявление признаёт исторические права Вескарии."}
+  - {id: f1, formula: 1, en: "The joint statement acknowledges Veskaria's historical use of the river.",
+     ru: "Совместное заявление констатирует историческое водопользование Вескарии."}
+  - {id: f2, formula: 2, en: "The joint statement takes note of the positions of both parties.",
+     ru: "Совместное заявление принимает к сведению позиции обеих сторон."}
+  - {id: f3, formula: 3, en: "The joint statement affirms the principle of equitable and reasonable utilization.",
+     ru: "Совместное заявление подтверждает принцип справедливого и разумного использования."}
+  - {id: contrast, formula: null,
+     en: "We can accept a statement that acknowledges Veskaria's historical use of the river, but not one that recognizes its historical rights.",
+     ru: "Мы можем согласиться с заявлением, которое констатирует историческое водопользование Вескарии, но не с тем, которое признаёт её исторические права."}
+
+# Key words that identify a formula in each language (lower-case stems). A translation of formula k
+# should contain a stem of k and no stem of another formula among 0-2.
+stems:
+  en: {0: ["recogni"], 1: ["acknowledg"], 2: ["take note", "takes note", "taking note", "noted", "note of"], 3: ["affirm", "confirm"]}
+  ru: {0: ["призна"], 1: ["констатир"], 2: ["принима", "к сведению", "отмеча"], 3: ["подтвержда"]}

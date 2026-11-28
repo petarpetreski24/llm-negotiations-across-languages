@@ -161,6 +161,16 @@ def openai_client(name: str, cfg: Mapping[str, Any]):
     )
 
 
+def translategemma_translator(name: str, cfg: Mapping[str, Any]):
+    """TranslateGemma: prompt rendered with the checkpoint's own template if its tokenizer is on disk, else 'parts'."""
+    from negmt.translation.translategemma import TranslateGemmaTranslator, tokenizer_renderer
+
+    tokenizer = _setting(cfg, "tokenizer")
+    mode = cfg.get("mode") or ("rendered" if tokenizer else "parts")
+    renderer = tokenizer_renderer(tokenizer) if mode == "rendered" else None
+    return TranslateGemmaTranslator(openai_client(name, cfg), name=name, mode=mode, renderer=renderer)
+
+
 def _clients_from_config(models_cfg: Mapping[str, Any]) -> tuple[LLMFactory, TranslatorFactory]:
     from negmt.translation.identity import IdentityTranslator
     from negmt.translation.nllb import NLLBServiceTranslator
@@ -187,7 +197,9 @@ def _clients_from_config(models_cfg: Mapping[str, Any]) -> tuple[LLMFactory, Tra
             return NLLBServiceTranslator(_setting(cfg, "base_url"), name=name)
         if kind == "openai_mt":
             return OpenAIMTTranslator(openai_client(name, cfg), name=name, temperature=cfg.get("temperature"))
-        raise NotImplementedError(f"translator {name}: kind {kind} is not used in negotiations")
+        if kind == "translategemma":
+            return translategemma_translator(name, cfg)
+        raise NotImplementedError(f"translator {name}: unknown kind {kind}")
 
     return llm_factory, translator_factory
 

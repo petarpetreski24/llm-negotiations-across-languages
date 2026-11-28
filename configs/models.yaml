@@ -80,12 +80,14 @@ translators:
     temperature: 0.0
     max_tokens: 400
     timeout: 900
-  translategemma-27b:                            # phase 2 only: back-translation for the error analysis
+  translategemma-27b:                            # back-translation for the error analysis; MT2 if Hy-MT2 fails G8
     kind: translategemma
-    checkpoint: google/translategemma-27b-it     # 54.9 GB; GATED with manual approval: request access early
+    checkpoint: google/translategemma-27b-it     # 54.9 GB; GATED (Hugging Face: reviewed by Google): request access early
     served_name: translategemma-27b
     base_url_env: BACKTRANSLATE_BASE_URL
     base_url: http://localhost:8004/v1
+    tokenizer_env: TRANSLATEGEMMA_PATH           # the checkpoint folder: prompts are rendered with its own chat template
+    max_tokens: 512                              # decoding is greedy (model card)
 
 # Retrieval embedders (configs/experiments/*.yaml -> retrieval: {embedder: <name>}).
 embedders:

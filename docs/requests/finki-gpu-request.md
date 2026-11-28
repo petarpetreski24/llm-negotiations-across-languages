@@ -115,5 +115,5 @@ We will include the OSC lab's required acknowledgement sentence in the paper and
 | Negotiator 2, error judge | RedHatAI/gemma-4-31B-it-FP8-dynamic | 33.3 GB | open |
 | MT1 | facebook/nllb-200-3.3B | 17.6 GB | open |
 | MT2 | tencent/Hy-MT2-7B | 16.1 GB | open |
-| Back-translation | google/translategemma-27b-it | 54.9 GB | **gated, approved by hand: request access now** |
+| Back-translation | google/translategemma-27b-it | 54.9 GB | **gated: request access now** |
 | Retrieval, quality score | BAAI/bge-m3, Unbabel/wmt22-cometkiwi-da | 2.3 GB each | open; CometKiwi needs accepting its licence |

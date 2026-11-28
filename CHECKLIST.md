@@ -9,11 +9,11 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 | What | Who | By |
 |---|---|---|
 | Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
-| Hugging Face token; request TranslateGemma access (approved by hand); accept the CometKiwi licence | **you** | now |
+| Hugging Face token; request TranslateGemma access (gated; may need Google's review); accept the CometKiwi licence | **you** | now |
 | Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
 | Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
 | Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
-| While waiting: Hy-MT2 prompt check on the laptop, translator-comparison and TranslateGemma scripts, analysis code on the smoke logs, paper skeleton | me | Sun 29 Nov – Wed 2 Dec |
+| While waiting: judge script, Hy-MT2 prompt check on the laptop, paper skeleton (analysis code, G8 comparison and TranslateGemma client done 29 Nov) | me | Sun 29 Nov – Wed 2 Dec |
 
 ## 0. Planning (done 25 Nov)
 
@@ -34,7 +34,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [ ] **(you)** FINKI answer: slot dates, job limits, internet and download speed on the login node, vLLM in jobs, Apptainer, storage quota
 - [ ] **(you)** Fallback decision if there is no slot, by Wed 2 Dec 18:00 (PLAN.md §11)
 - [ ] **(you)** Find a Russian reviewer (~10 h); guide in [docs/russian-review/README.md](docs/russian-review/README.md)
-- [ ] **(you)** Hugging Face account and token; request access to `google/translategemma-27b-it` (manual approval); accept the licence of `Unbabel/wmt22-cometkiwi-da`
+- [ ] **(you)** Hugging Face account and token; request access to `google/translategemma-27b-it` (gated); accept the licence of `Unbabel/wmt22-cometkiwi-da`
 - [ ] **(you)** Author list; Overleaf or local LaTeX
 - [ ] Models confirmed by the pilot gates (Fri 4 Dec)
 - [ ] ~~Anthropic account with $20 credits~~ not needed (no external AI services)
@@ -88,15 +88,16 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] BGE-M3 on the laptop CPU: cross-language retrieval works (an English query finds the right Russian section and vice versa)
 - [x] Tests: relevant section in EN and RU, cache reused, one retriever per role and language, no section shown twice
 
-## 7. Build: step 6, translation (done 28 Nov, except TranslateGemma)
+## 7. Build: step 6, translation (done 29 Nov)
 
 - [x] `translation/identity.py`, `roundtrip.py` (done in step 2)
 - [x] `translation/nllb.py` + `infra/mt_service.py`: HTTP service, sentence splitting, language codes, retries, `/health` reporting the model; same service on the laptop (600M) and FINKI (3.3B)
 - [x] `translation/openai_mt.py`: any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2)
 - [x] Number-and-unit check on every translated message (`numbers_missing`, `numbers_extra`): number + unit (volume, money, percent, years) in both languages, digits, words and compound adjectives. On the smoke logs: 17 of 48 translations flagged, all real errors; the first digits-only version had 11 false alarms out of 12 and missed every unit error
 - [x] NLLB tested on laptop CPU: 5–8 s per message alone, ~30 s next to the chat model. The trap appeared at once: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
-- [ ] Back-translation client for TranslateGemma 27B (structured prompt through vLLM, or the model card's recipe)
-- [ ] Translator-comparison script for gate G8 (200 pilot sentences, both directions: CometKiwi, number-and-unit errors, the five statement formulas)
+- [x] TranslateGemma 27B client (`translation/translategemma.py`): prompt rendered with the checkpoint's own chat template and sent as a completion (or structured content through the chat API); also usable as MT2
+- [x] Back-translation command (`python -m negmt.backtranslate`): never the forward system, chrF + number check, optional CometKiwi (`qe.py`), resumable. Laptop trial: brings back the name errors ("Aldour", "Odlori")
+- [x] Translator comparison for gate G8 (`python -m negmt.mtcompare`): sampled A1/A2 messages in both directions, number errors, CometKiwi, statement-formula probe (`configs/mt_probe.yaml`), verdict. Laptop trial (stand-ins): both NLLB-600M and the 4B chat model turned "acknowledges" (formula 1) into «признаёт» (formula 0)
 - [ ] Check Hy-MT2's prompt format on the laptop with Tencent's GGUF build (`infra/models-laptop.txt`)
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
@@ -143,7 +144,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 ## 12. Pilot and freeze (Thu 3 – Fri 4 Dec)
 
 - [ ] Pilot: 360 runs (A1, A2, B1, B2, B3, C1 × P1, P2 × 10 × 2 negotiators) and the A/A test (40)
-- [ ] Translator comparison (gate G8): NLLB vs Hy-MT2 vs TranslateGemma on 200 EN↔RU sentences from the pilot
+- [ ] Translator comparison (gate G8): `python -m negmt.mtcompare logs/pilot --systems hy-mt2-7b translategemma-27b nllb-200-3.3b --cometkiwi --out analysis/out/g8` (needs `MT_CANDIDATE=1`)
 - [ ] Gates G1–G9 from `python -m negmt.summary logs/pilot` (PLAN.md §14): format, language, unawareness, calibration (A1 agreement 40–80%), missed deals, comprehension, A/A, MT2, speed
 - [ ] If G4 fails: BATNAs 45 → 40 or 50, rerun A1 only (20 runs per model, ~1 h), at most twice
 - [ ] Read 5 transcripts per negotiator in English and Russian (FP8 sanity check)
@@ -158,12 +159,13 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 ## 14. Analysis (Sun 29 Nov – Tue 15 Dec)
 
 - [x] Quick summary (`negmt.summary`): validity, language, outcome rates, missed deals, misreads per issue, number/unit errors, tokens, minutes
-- [ ] Outcome metrics, concessions (DANS), comprehension per issue minus the same-language baseline (start on the smoke logs)
-- [ ] Back-translation (always a different system than the forward translation), CometKiwi, chrF/BERTScore
+- [x] Analysis code (`python -m negmt.analysis`, 29 Nov): outcome metrics, missed deals, lose-lose, concessions and DANS moves, reciprocity, comprehension per issue minus the same-language baseline, RU-home advantage, planned contrasts with Holm, regression models, four figures; tested on the smoke logs and fake negotiations
+- [x] Back-translation and CometKiwi code (`negmt.backtranslate`, `negmt.qe`); BERTScore dropped (chrF + CometKiwi + the judge are enough)
+- [ ] Run back-translation and CometKiwi on the main logs (phase 2 job: TranslateGemma + judge)
 - [ ] LLM judge (Gemma 4 31B), with the stand-in errors as examples in its guidelines
 - [ ] Optional: offer extraction from every message (sender consistency), 2–5 GPU-hours
 - [ ] **(you)** Reviewer labels 150 messages (9–14 Dec); second judge (Qwen3.8-27B); Cohen's κ
-- [ ] Error→outcome linking (incl. missed deals after misread offers)
+- [ ] Error→outcome linking: code done (number flags and any label file; missed deals after a misread); run it on the judge's labels
 - [ ] Statistics and figures into `paper/`
 
 ## 15. Paper (1 – 20 Dec)

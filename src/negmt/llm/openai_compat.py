@@ -1,7 +1,8 @@
 """Client for OpenAI-compatible chat servers: vLLM on the FINKI GPUs, or Ollama for local tests.
 
 Structured output is requested with `response_format` (JSON schema), which vLLM enforces
-with guided decoding. Model-specific switches (e.g. Qwen's `chat_template_kwargs:
+with guided decoding; llama.cpp's server wants the older `json_object` + `schema` form
+(`schema_style: json_object` in configs/models.yaml). Model-specific switches (e.g. Qwen's `chat_template_kwargs:
 {"enable_thinking": false}`) and sampling defaults come from configs/models.yaml.
 """
 
@@ -34,6 +35,7 @@ class OpenAICompatClient:
         sampling: Optional[dict[str, Any]] = None,
         extra_body: Optional[dict[str, Any]] = None,
         max_tokens: int = 1024,
+        schema_style: str = "json_schema",
         timeout: float = 180.0,
         max_retries: int = 4,
         backoff: float = 2.0,
@@ -45,6 +47,9 @@ class OpenAICompatClient:
         self.sampling = dict(sampling or {})
         self.extra_body = dict(extra_body or {})
         self.max_tokens = max_tokens
+        if schema_style not in ("json_schema", "json_object"):
+            raise ValueError(f"unknown schema_style {schema_style!r}")
+        self.schema_style = schema_style
         self.max_retries = max_retries
         self.backoff = backoff
         self._http = httpx.Client(
@@ -86,9 +91,13 @@ class OpenAICompatClient:
 
     def generate(self, system, messages, schema, *, seed=None, temperature=None) -> LLMResponse:
         full = [{"role": "system", "content": system}] + list(messages)
+        if self.schema_style == "json_object":  # llama.cpp server: {"type": "json_object", "schema": ...}
+            fmt = {"type": "json_object", "schema": schema}
+        else:  # vLLM and the OpenAI API
+            fmt = {"type": "json_schema", "json_schema": {"name": "agent_output", "schema": schema, "strict": True}}
         text, usage, ms = self.chat(
             full,
-            response_format={"type": "json_schema", "json_schema": {"name": "agent_output", "schema": schema, "strict": True}},
+            response_format=fmt,
             seed=seed,
             temperature=temperature,
         )

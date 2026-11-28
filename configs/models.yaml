@@ -21,11 +21,29 @@ models:
     extra_body: {chat_template_kwargs: {enable_thinking: false}}
     max_tokens: 1024
 
-  # Local serving through Ollama also works (same OpenAI-compatible API), e.g. for a laptop smoke test:
-  ollama-small:
+  # ---- development stand-ins (not part of the study) ----
+  # The code only needs an OpenAI-compatible endpoint, so the same experiment runs against any of these.
+  local-small:                       # laptop CPU: llama.cpp server (infra/local/README.md), ~4B model in GGUF
     kind: openai_compat
-    served_name: qwen3:1.7b
+    served_name: local-small         # the --model_alias given to the llama.cpp server
+    base_url_env: LOCAL_LLM_BASE_URL
+    base_url: http://localhost:8080/v1
+    schema_style: json_object        # llama.cpp's form of the JSON-schema request
+    max_tokens: 700
+    timeout: 900
+
+  ollama-small:                      # the same through Ollama, if installed
+    kind: openai_compat
+    served_name: qwen3:4b
     base_url: http://localhost:11434/v1
+    max_tokens: 700
+    timeout: 900
+
+  remote-dev:                        # any hosted OpenAI-compatible API (OpenRouter, Groq, HF, ...), dev only
+    kind: openai_compat
+    base_url_env: REMOTE_BASE_URL    # e.g. https://openrouter.ai/api/v1
+    served_name_env: REMOTE_MODEL    # the provider's model id
+    api_key_env: REMOTE_API_KEY
     max_tokens: 1024
 
 translators:
@@ -39,8 +57,29 @@ translators:
     served_name: tencent/Hy-MT2-7B
     base_url_env: MT2_BASE_URL
     base_url: http://localhost:8002/v1
+    sampling: {top_k: 20, top_p: 0.6, repetition_penalty: 1.05}   # Hunyuan-MT card; check for Hy-MT2
+    temperature: 0.7
+    max_tokens: 512
+  # ---- development stand-ins ----
+  nllb-200-600m:                                 # MT1 stand-in: same service, distilled model on the laptop CPU
+    kind: nllb_service
+    base_url_env: NLLB_BASE_URL
+    base_url: http://localhost:8003
+  local-small-mt:                                # MT2 stand-in: the local chat model with the Hy-MT prompt
+    kind: openai_mt
+    served_name: local-small
+    base_url_env: LOCAL_LLM_BASE_URL
+    base_url: http://localhost:8080/v1
+    temperature: 0.0
+    max_tokens: 400
+    timeout: 900
   translategemma-27b:                            # phase 2 only: back-translation for the error analysis
     kind: translategemma
     served_name: google/translategemma-27b-it
     base_url_env: BACKTRANSLATE_BASE_URL
     base_url: http://localhost:8004/v1
+
+# Retrieval embedders (configs/experiments/*.yaml -> retrieval: {embedder: <name>}).
+embedders:
+  bge-m3: {kind: sentence_transformers, model: BAAI/bge-m3}   # the study's embedder (CPU is fine: ~100 chunks)
+  hashing: {kind: hashing, dim: 1024}                         # no model: tests and offline smoke runs

@@ -34,10 +34,15 @@ def numbers(text: str, lang: str) -> Counter[str]:
     return Counter(_canonical(m.group(), lang) for m in _NUMBER[lang].finditer(text))
 
 
+def compare_numbers(source: str, src: str, target: str, tgt: str) -> tuple[list[str], list[str]]:
+    """(numbers missing from the target, numbers only in the target), each text read in its own format."""
+    a, b = numbers(source, src), numbers(target, tgt)
+    return sorted((a - b).elements()), sorted((b - a).elements())
+
+
 def number_mismatch(en: str, ru: str) -> tuple[list[str], list[str]]:
     """(numbers missing from the Russian, numbers only in the Russian)."""
-    a, b = numbers(en, "en"), numbers(ru, "ru")
-    return sorted((a - b).elements()), sorted((b - a).elements())
+    return compare_numbers(en, "en", ru, "ru")
 
 
 def chrf(hypothesis: str, reference: str, order: int = 6, beta: float = 2.0) -> float:

@@ -70,3 +70,16 @@ def test_client_errors_are_not_retried():
     with pytest.raises(ValueError):
         client(handler).generate("s", [], {})
     assert len(calls) == 1
+
+
+def test_llama_cpp_schema_style():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return ok("{}")
+
+    client(handler, schema_style="json_object").generate("S", [], {"type": "object"})
+    assert seen["response_format"] == {"type": "json_object", "schema": {"type": "object"}}
+    with pytest.raises(ValueError):
+        client(handler, schema_style="xml")

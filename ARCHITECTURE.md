@@ -15,15 +15,15 @@ We are building a **research pipeline**, not an app. A Python program (the *runn
 | 1 | **Scenario and scoring** (`scenario.py`, `ostra.yaml`) | Issues, options with EN/RU labels, points, BATNAs; utility of any deal, Pareto frontier, Nash point | done |
 | 2 | **Cells** (`cells.py`, `cells.yaml`) | The 12 experimental conditions and the 2 persona pairings → one run spec per negotiation | done |
 | 3 | **Prompt builder** (`prompts.py`, `configs/prompts`) | Renders each agent's prompts in its *instruction language* from layers: situation, persona, score table, rules | EN done; RU drafted, with the reviewer |
-| 4 | **Retriever** (`rag.py`, `corpus.py`) | Splits the briefing books into sections; returns the 3 most relevant per turn | loader done; search next |
+| 4 | **Retriever** (`rag.py`, `corpus.py`) | Splits the briefing books into sections; returns the 3 most relevant per turn, from the agent's own book in its instruction language | done (BGE-M3; hashing fallback for tests) |
 | 5 | **Agent** (`agent.py`) | Builds the turn context, calls its model, checks the reply (format, options, language), retries | done |
 | 6 | **Model client** (`llm/openai_compat.py`) | Talks to any OpenAI-compatible server (vLLM on FINKI, Ollama for local tests) | done |
-| 7 | **Translation channel** (`channel.py`, `translation/`) | Decides per message whether and how to translate, and logs it | done; NLLB and Hy-MT2 adapters next |
+| 7 | **Translation channel** (`channel.py`, `translation/`) | Decides per message whether and how to translate, logs it, and checks the numbers | done; NLLB service and LLM-translator adapters done |
 | 8 | **Protocol** (`protocol.py`) | Turn order, accept/confirm rules, end of the talks | done |
 | 9 | **Orchestrator** (`orchestrator.py`) | Plays one negotiation end to end and scores it | done |
 | 10 | **Runner** (`runner.py`), **cache** (`cache.py`) | Runs the whole grid in parallel, resumes after crashes, stores every model reply | done |
 | 11 | **Analysis** (`analysis/`) | Outcome metrics; back-translation, quality scores, LLM judge, human check; statistics and figures | Dec 5–9 |
-| 12 | **Infrastructure** (`infra/`) | Container recipe, SLURM job scripts, NLLB service, SSH tunnel | Nov 30 – Dec 2 |
+| 12 | **Infrastructure** (`infra/`) | NLLB service, laptop stack (`infra/local/`), SLURM job script, SSH tunnel | laptop stack done 28 Nov; SLURM script written, untested |
 
 ## 3. How the pieces talk to each other (plain language)
 
@@ -142,7 +142,7 @@ llm-negotiations-across-languages/
 │   ├── llm/          base.py · openai_compat.py · fake.py
 │   └── translation/  base.py · identity.py · roundtrip.py · nllb.py · openai_mt.py · fake.py
 ├── analysis/   metrics.py · stats.py · figures.py · translation_eval/
-├── infra/      mt_service.py (NLLB) · slurm/serve_models.sbatch · tunnel.sh
+├── infra/      mt_service.py (NLLB) · local/README.md (laptop stack) · slurm/serve_models.sbatch · tunnel.sh
 ├── docs/       requests/ (FINKI request) · russian-review/ (reviewer guide, review sheet, notes, back-translation)
 ├── planning/   scenario_check.py · compute_model.py
 ├── tests/      unit tests + end-to-end tests with fake models and translators
@@ -255,7 +255,12 @@ Retry messages are worded in the agent's instruction language: the agent rejects
 | `hy-mt2-7b` | vLLM :8002 | model card's translation prompt and sampling |
 | `nllb-200-3.3b` | NLLB service :8003 | beam search, sentence by sentence |
 | `translategemma-27b` | vLLM :8004 (analysis) | model card's structured prompt, greedy decoding |
-| `ollama-small` | Ollama :11434 | small model for a laptop smoke test |
+| `local-small` | llama.cpp server :8080 (laptop) | development stand-in: Qwen3-4B-Instruct (GGUF, CPU), JSON schema through a grammar (`schema_style: json_object`) |
+| `local-small-mt`, `nllb-200-600m` | :8080, NLLB service :8003 (laptop) | stand-ins for MT2 and MT1 |
+| `remote-dev` | any hosted OpenAI-compatible API | optional quick tests only; URL, model and key from `.env` |
+| `ollama-small` | Ollama :11434 | the same through Ollama, if installed |
+
+Every experiment names its models; `python -m negmt.runner <experiment> --check` sends one small request to each before a run. The laptop stand-ins test the plumbing and are never part of the results ([infra/local/README.md](infra/local/README.md)).
 
 ## 12. Runner
 
@@ -312,10 +317,10 @@ Retry messages are worded in the agent's instruction language: the agent rejects
 | Thu 26 Nov | 3. English prompts, personas, country briefs, briefing books | done (approved) |
 | Thu 26 Nov | 4. Model client (OpenAI-compatible), response cache | done |
 | Thu 26 Nov | 9. Runner: grid, parallel runs, resume | done |
-| Fri 27 – Sat 28 Nov | 5. Retrieval: BGE-M3 embeddings stored on disk, top-3 search | next |
-| Fri 27 – Mon 30 Nov | 6. Translation adapters: NLLB service, Hy-MT2, number check | next |
+| Fri 27 – Sat 28 Nov | 5. Retrieval: BGE-M3 embeddings stored on disk, top-3 search | done 28 Nov |
+| Fri 27 – Mon 30 Nov | 6. Translation adapters: NLLB service, Hy-MT2, number check | done 28 Nov; laptop stack with free stand-in models |
 | Fri 27 – Wed 2 Dec | 8. Russian drafts → reviewer → final | drafts and review sheet done 27 Nov; with the reviewer |
-| Mon 30 Nov – Wed 2 Dec | 7. FINKI setup: container, weights, SLURM scripts | needs access |
+| Mon 30 Nov – Wed 2 Dec | 7. FINKI setup: container, weights, SLURM scripts | job script written; needs access |
 | Thu 3 – Fri 4 Dec | 10. Pilot, translator comparison, freeze (git tag `v1.0-frozen`) | needs access |
 | Sat 5 – Wed 9 Dec | 11. Analysis code, written while the main runs execute | — |
 

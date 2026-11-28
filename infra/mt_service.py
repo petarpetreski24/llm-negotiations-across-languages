@@ -1,0 +1,116 @@
+"""NLLB-200 translation service: a small HTTP server around a Hugging Face NLLB model.
+
+    python infra/mt_service.py --model facebook/nllb-200-distilled-600M --port 8003            # laptop, CPU
+    python infra/mt_service.py --model facebook/nllb-200-3.3B --port 8003 --device cuda       # FINKI GPU
+
+POST /translate {"text": "...", "src": "en", "tgt": "ru"} -> {"text", "model", "sentences", "ms"}
+GET  /health -> {"ok": true, "model": "..."}
+
+NLLB is trained on single sentences, so each message is split into sentences, translated in
+one batch, and joined again. Paragraph breaks are kept. Standard library server only; needs
+torch and transformers (the `localmt` extra). One request is translated at a time.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+CODES = {"en": "eng_Latn", "ru": "rus_Cyrl"}
+# split after . ! ? … when followed by space and an upper-case letter, digit or opening quote
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[\"«“(]?[A-ZА-ЯЁ0-9])")
+
+
+def split_sentences(paragraph: str) -> list[str]:
+    return [s for s in _SENTENCE_END.split(paragraph.strip()) if s]
+
+
+class NLLB:
+    def __init__(self, model_name: str, device: str = "cpu", max_new_tokens: int = 256, num_beams: int = 4):
+        import torch
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        self.torch = torch
+        self.model_name = model_name
+        self.device = device
+        self.max_new_tokens = max_new_tokens
+        self.num_beams = num_beams
+        self.tok = AutoTokenizer.from_pretrained(model_name)
+        dtype = torch.float16 if device.startswith("cuda") else torch.float32
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(model_name, torch_dtype=dtype).to(device).eval()
+        self.lock = threading.Lock()
+
+    def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
+        paragraphs = [p for p in text.split("\n")]
+        sentences = [s for p in paragraphs for s in split_sentences(p)]
+        if not sentences:
+            return text, 0
+        with self.lock, self.torch.inference_mode():
+            self.tok.src_lang = CODES[src]
+            enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=512).to(self.device)
+            out = self.model.generate(**enc, forced_bos_token_id=self.tok.convert_tokens_to_ids(CODES[tgt]),
+                                      num_beams=self.num_beams, max_new_tokens=self.max_new_tokens)
+            done = iter(self.tok.batch_decode(out, skip_special_tokens=True))
+        rebuilt = [" ".join(next(done) for _ in split_sentences(p)) for p in paragraphs]
+        return "\n".join(rebuilt), len(sentences)
+
+
+def make_handler(engine: NLLB):
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, code: int, payload: dict) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/health":
+                self._send(200, {"ok": True, "model": engine.model_name})
+            else:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            if self.path != "/translate":
+                return self._send(404, {"error": "not found"})
+            try:
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                src, tgt, text = req["src"], req["tgt"], req["text"]
+                if src not in CODES or tgt not in CODES:
+                    return self._send(400, {"error": f"languages must be in {sorted(CODES)}"})
+            except (ValueError, KeyError) as err:
+                return self._send(400, {"error": f"bad request: {err}"})
+            t0 = time.perf_counter()
+            try:
+                out, n = engine.translate(text, src, tgt)
+            except Exception as err:  # report, keep serving
+                return self._send(500, {"error": f"{type(err).__name__}: {err}"})
+            self._send(200, {"text": out, "model": engine.model_name, "sentences": n,
+                             "ms": round((time.perf_counter() - t0) * 1000, 1)})
+
+        def log_message(self, fmt, *args):  # quiet: one line per request is enough
+            print(f"{self.address_string()} {fmt % args}", flush=True)
+
+    return Handler
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", default="facebook/nllb-200-distilled-600M")
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8003)
+    args = ap.parse_args()
+    engine = NLLB(args.model, args.device)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
+    print(f"NLLB service ready on http://{args.host}:{args.port} with {args.model}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

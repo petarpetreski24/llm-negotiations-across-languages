@@ -90,3 +90,56 @@ def test_env_file_loader(tmp_path, monkeypatch):
     import os
     assert os.environ["NEGMT_TEST_A"] == "http://x:1" and os.environ["NEGMT_TEST_B"] == "kept"
     assert loaded == {"NEGMT_TEST_A": "http://x:1"}
+
+
+def test_config_builds_every_negotiation_translator(monkeypatch):
+    import yaml
+
+    from negmt.runner import _clients_from_config, _setting
+    from negmt.translation.identity import IdentityTranslator
+    from negmt.translation.nllb import NLLBServiceTranslator
+    from negmt.translation.openai_mt import OpenAIMTTranslator
+
+    cfg = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text(encoding="utf-8"))
+    monkeypatch.setenv("NLLB_BASE_URL", "http://gpu-node:8003")
+    llm_factory, translator_factory = _clients_from_config(cfg)
+    assert isinstance(translator_factory("identity"), IdentityTranslator)
+    nllb = translator_factory("nllb-200-3.3b")
+    assert isinstance(nllb, NLLBServiceTranslator) and nllb.base_url == "http://gpu-node:8003"
+    assert isinstance(translator_factory("hy-mt2-7b"), OpenAIMTTranslator)
+    assert isinstance(translator_factory("local-small-mt"), OpenAIMTTranslator)
+    with pytest.raises(NotImplementedError):
+        translator_factory("translategemma-27b")  # analysis only
+    assert llm_factory("local-small", "aldoria", None) is llm_factory("local-small", "veskaria", None)  # shared
+
+    monkeypatch.delenv("REMOTE_BASE_URL", raising=False)
+    with pytest.raises(ValueError):
+        llm_factory("remote-dev", "aldoria", None)  # no endpoint configured
+    monkeypatch.setenv("REMOTE_BASE_URL", "https://api.example.org/v1")
+    monkeypatch.setenv("REMOTE_MODEL", "some/model")
+    monkeypatch.setenv("REMOTE_API_KEY", "test-key")
+    remote = llm_factory("remote-dev", "aldoria", None)
+    assert remote.base_url == "https://api.example.org/v1" and remote.served_name == "some/model"
+    assert remote._http.headers["Authorization"] == "Bearer test-key"
+    assert _setting({"x": "a", "x_env": "UNSET_VAR_123"}, "x") == "a"
+
+
+def test_agents_get_briefing_excerpts_in_their_instruction_language(scenario, cells, tmp_path):
+    import yaml
+
+    from negmt.logio import read_run
+    from negmt.runner import _retrievers_from_config
+
+    variants, pairings = cells
+    e = exp(tmp_path, reps=1, cells=["B2"], persona_pairings=["P2"], retrieval={"embedder": "hashing"})
+    cfg = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text(encoding="utf-8"))
+    factory = _retrievers_from_config(e, cfg, ROOT / "configs")
+    specs = plan_runs(e, variants, pairings)
+    summary = run_experiment(e, scenario, specs, *factories(scenario), PlainPromptBuilder(), retriever_factory=factory)
+    assert summary.finished == 2 and not summary.crashed
+    for s in specs:
+        _, turns, _ = read_run(log_path(e.log_dir, s.run_id))
+        later = [t for t in turns if t.retrieved]
+        assert later, s.run_id  # every reply after the first has a message to search with
+        for t in later:
+            assert len(t.retrieved) == 3 and all(cid.startswith(f"{t.speaker}/") for cid in t.retrieved)

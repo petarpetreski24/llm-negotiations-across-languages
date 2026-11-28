@@ -1,0 +1,16 @@
+# Laptop smoke test: the full pipeline (prompts, retrieval, both MT channels, protocol, logs)
+# with free local stand-ins instead of the study's models. Results mean nothing; it tests the plumbing.
+# Start the servers first (infra/local/README.md), then:
+#   python -m negmt.runner configs/experiments/smoke-local.yaml
+id: smoke-local
+model: local-small
+reps: 1
+cells: [A1, A2, B2, B3, C1]
+persona_pairings: [P2]
+max_rounds: 4
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: local-small-mt}
+retrieval: {embedder: bge-m3}
+concurrency: 2
+log_dir: logs/smoke-local
+cache_dir: cache

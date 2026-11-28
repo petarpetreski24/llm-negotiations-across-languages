@@ -195,6 +195,8 @@ Everything runs inside one SLURM job on one FINKI GPU node with 4x A100 80 GB:
 
 No internet is needed during the runs, only once beforehand to download the model weights. [ARCHITECTURE.md](ARCHITECTURE.md) §3–6 explains in plain language how the parts communicate, how much space they use, why there is no database, and how it is set up step by step.
 
+**Until access (FINKI's GPUs are busy; answer expected Mon 30 Nov):** the whole pipeline runs on the laptop with free stand-ins in the same roles: a 4B model on a llama.cpp server as negotiator and LLM translator, distilled NLLB as MT1, and BGE-M3 for retrieval ([infra/local/README.md](infra/local/README.md)). Moving to FINKI changes only model names and URLs. Stand-in results test the software and are never reported.
+
 If FINKI access is not ready by Wed 2 Dec, the fallbacks are:
 - the same open models through a hosted provider (external, roughly $20–50);
 - free Kaggle/Colab GPUs with smaller models (a weaker study);

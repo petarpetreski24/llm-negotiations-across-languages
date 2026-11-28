@@ -6,6 +6,7 @@ import time
 from typing import Mapping
 
 from negmt.schemas import ChannelRecord, ChannelSpec
+from negmt.textcheck import compare_numbers
 from negmt.translation.base import Translator
 from negmt.translation.roundtrip import RoundTripTranslator
 
@@ -44,6 +45,7 @@ class Channel:
         t0 = time.perf_counter()
         res = self._translator.translate(text, src, tgt)
         ms = res.ms or (time.perf_counter() - t0) * 1000
+        missing, extra = compare_numbers(text, src, res.text, tgt)
         return ChannelRecord(
             mode=mode,
             system=res.system,
@@ -53,4 +55,6 @@ class Channel:
             delivered_text=res.text,
             pivot_text=res.meta.get("pivot_text"),
             ms=ms,
+            numbers_missing=missing,
+            numbers_extra=extra,
         )

@@ -1,7 +1,11 @@
 """Experiment runner: expands the grid, runs negotiations concurrently, resumes after crashes.
 
-    python -m negmt.runner configs/experiments/pilot.yaml --dry-run
+    python -m negmt.runner configs/experiments/pilot.yaml --dry-run   # list the runs
+    python -m negmt.runner configs/experiments/pilot.yaml --check     # ping every model and translator
     python -m negmt.runner configs/experiments/pilot.yaml
+
+Models, translators and embedders are looked up by name in configs/models.yaml, so the same
+experiment runs against laptop stand-ins, a hosted API or the FINKI servers by changing names or URLs.
 
 A run whose log file exists is skipped, so killing and restarting the runner is safe.
 Logs are written atomically (see logio.write_run), so a crashed run leaves no log and is redone.
@@ -11,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -31,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 LLMFactory = Callable[[str, str, RunSpec], Any]  # (model name, role, spec) -> LLM client
 TranslatorFactory = Callable[[str], Any]  # system name -> translator
+RetrieverFactory = Callable[[RunSpec], Mapping[str, Any]]  # spec -> {role: retriever}
 
 
 @dataclass
@@ -46,6 +52,7 @@ class Experiment:
     concurrency: int = 32
     log_dir: str = "logs"
     cache_dir: Optional[str] = "cache"
+    retrieval: Optional[dict[str, Any]] = None  # {embedder: <name in models.yaml>}; None = no briefing excerpts
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "Experiment":
@@ -88,6 +95,7 @@ def run_experiment(
     translator_factory: TranslatorFactory,
     prompts: PromptBuilder,
     progress: Optional[Callable[[RunSummary], None]] = None,
+    retriever_factory: Optional[RetrieverFactory] = None,
 ) -> RunSummary:
     summary = RunSummary(planned=len(specs))
     todo = [s for s in specs if not log_path(exp.log_dir, s.run_id).exists()]
@@ -101,7 +109,8 @@ def run_experiment(
         for role in scenario.roles:
             client = llm_factory(spec.agents[role].model, role, spec)
             llms[role] = CachedLLM(client, cache) if cache else client
-        return run_negotiation(spec, scenario, llms, prompts, translators, log_dir=exp.log_dir)
+        retrievers = retriever_factory(spec) if retriever_factory else None
+        return run_negotiation(spec, scenario, llms, prompts, translators, retrievers, log_dir=exp.log_dir)
 
     t0 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=max(1, exp.concurrency)) as pool:
@@ -122,31 +131,96 @@ def run_experiment(
 
 # ---------------- command line ----------------
 
-def _clients_from_config(models_cfg: Mapping[str, Any]) -> tuple[LLMFactory, TranslatorFactory]:
+def _setting(cfg: Mapping[str, Any], key: str, default: Any = None) -> Any:
+    """cfg[key], unless cfg[key + "_env"] names an environment variable that is set."""
+    env = cfg.get(f"{key}_env")
+    return (os.environ.get(env) if env else None) or cfg.get(key, default)
+
+
+def openai_client(name: str, cfg: Mapping[str, Any]):
+    """An OpenAI-compatible client for a models.yaml entry: vLLM, llama.cpp, Ollama or a hosted API."""
     from negmt.llm.openai_compat import OpenAICompatClient
+
+    base_url, served = _setting(cfg, "base_url"), _setting(cfg, "served_name")
+    if not base_url or not served:
+        raise ValueError(f"{name}: needs base_url and served_name (directly or through *_env variables)")
+    return OpenAICompatClient(
+        base_url=base_url, served_name=served, model=name, api_key=_setting(cfg, "api_key", "EMPTY"),
+        sampling=cfg.get("sampling"), extra_body=cfg.get("extra_body"), max_tokens=cfg.get("max_tokens", 1024),
+        schema_style=cfg.get("schema_style", "json_schema"), timeout=cfg.get("timeout", 180.0),
+    )
+
+
+def _clients_from_config(models_cfg: Mapping[str, Any]) -> tuple[LLMFactory, TranslatorFactory]:
     from negmt.translation.identity import IdentityTranslator
+    from negmt.translation.nllb import NLLBServiceTranslator
+    from negmt.translation.openai_mt import OpenAIMTTranslator
 
     shared: dict[str, Any] = {}
+    lock = threading.Lock()
 
     def llm_factory(model: str, role: str, spec: RunSpec):
-        if model not in shared:
-            cfg = models_cfg["models"][model]
-            if cfg["kind"] != "openai_compat":
-                raise ValueError(f"model {model}: unsupported kind {cfg['kind']}")
-            shared[model] = OpenAICompatClient(
-                base_url=os.environ.get(cfg.get("base_url_env", ""), cfg.get("base_url", "")),
-                served_name=cfg["served_name"], model=model, sampling=cfg.get("sampling"),
-                extra_body=cfg.get("extra_body"), max_tokens=cfg.get("max_tokens", 1024),
-            )
-        return shared[model]
+        with lock:
+            if model not in shared:
+                cfg = models_cfg["models"][model]
+                if cfg["kind"] != "openai_compat":
+                    raise ValueError(f"model {model}: unsupported kind {cfg['kind']}")
+                shared[model] = openai_client(model, cfg)
+            return shared[model]
 
     def translator_factory(name: str):
         cfg = models_cfg["translators"][name]
-        if cfg["kind"] == "identity":
+        kind = cfg["kind"]
+        if kind == "identity":
             return IdentityTranslator()
-        raise NotImplementedError(f"translator {name}: kind {cfg['kind']} is added in build step 6")
+        if kind == "nllb_service":
+            return NLLBServiceTranslator(_setting(cfg, "base_url"), name=name)
+        if kind == "openai_mt":
+            return OpenAIMTTranslator(openai_client(name, cfg), name=name, temperature=cfg.get("temperature"))
+        raise NotImplementedError(f"translator {name}: kind {kind} is not used in negotiations")
 
     return llm_factory, translator_factory
+
+
+def _retrievers_from_config(exp: Experiment, models_cfg: Mapping[str, Any], root: Path) -> Optional[RetrieverFactory]:
+    if not exp.retrieval:
+        return None
+    from negmt.rag import RetrieverPool, make_embedder
+
+    name = exp.retrieval["embedder"]
+    pool = RetrieverPool(root / "corpora", make_embedder(models_cfg["embedders"][name]), exp.cache_dir)
+
+    def factory(spec: RunSpec):  # each agent searches its own briefing book, in its instruction language
+        return {role: pool.get(role, a.instr_lang) for role, a in spec.agents.items()}
+
+    return factory
+
+
+def check_endpoints(exp: Experiment, models_cfg: Mapping[str, Any], llm_factory: LLMFactory,
+                    translator_factory: TranslatorFactory) -> int:
+    """Smoke-test every service an experiment needs before starting it. Returns 1 if any fails."""
+    from negmt.rag import make_embedder
+
+    checks: list[tuple[str, Callable[[], str]]] = [
+        (f"model {exp.model}", lambda: llm_factory(exp.model, "check", None).chat(
+            [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=8)[0]),
+    ]
+    for slot, system in sorted(exp.mt_systems.items()):
+        checks.append((f"translator {slot}={system}",
+                       lambda system=system: translator_factory(system).translate("We agree.", "en", "ru").text))
+    if exp.retrieval:
+        name = exp.retrieval["embedder"]
+        checks.append((f"embedder {name}", lambda: f"{len(make_embedder(models_cfg['embedders'][name]).embed(['test'])[0])} dims"))
+    failed = 0
+    for label, fn in checks:
+        t0 = time.perf_counter()
+        try:
+            out = fn()
+            print(f"  ok    {label}: {out!r} ({time.perf_counter() - t0:.1f}s)")
+        except Exception as err:
+            failed += 1
+            print(f"  FAIL  {label}: {type(err).__name__}: {err}")
+    return 1 if failed else 0
 
 
 def load_env_file(path: str | Path) -> dict[str, str]:
@@ -172,6 +246,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("experiment")
     ap.add_argument("--config-root", default=str(ROOT / "configs"))
     ap.add_argument("--dry-run", action="store_true", help="only list the planned runs")
+    ap.add_argument("--check", action="store_true",
+                    help="send one small request to every model, translator and embedder the experiment uses")
     args = ap.parse_args(argv)
 
     root = Path(args.config_root)
@@ -191,6 +267,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     load_env_file(ROOT / ".env")  # service URLs (and an HF token for downloads), never committed
     models_cfg = yaml.safe_load((root / "models.yaml").read_text(encoding="utf-8"))
     llm_factory, translator_factory = _clients_from_config(models_cfg)
+    if args.check:
+        return check_endpoints(exp, models_cfg, llm_factory, translator_factory)
+    retriever_factory = _retrievers_from_config(exp, models_cfg, root)
 
     def progress(s: RunSummary):
         n = s.finished + len(s.crashed)
@@ -198,7 +277,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"  {n}/{s.planned - s.skipped} done, crashed {len(s.crashed)}, {s.status_counts}", flush=True)
 
     summary = run_experiment(exp, scenario, specs, llm_factory, translator_factory,
-                             TemplatePromptBuilder(root), progress)
+                             TemplatePromptBuilder(root), progress, retriever_factory)
     print(f"finished {summary.finished}, skipped {summary.skipped}, crashed {len(summary.crashed)} "
           f"in {summary.seconds:.0f}s; outcomes {summary.status_counts}")
     for run_id, err in summary.crashed[:10]:

@@ -66,6 +66,9 @@ class ChannelRecord(BaseModel):
     delivered_text: str
     pivot_text: Optional[str] = None
     ms: float = 0.0
+    # number check: digits in the source that the delivered text lacks, and digits it adds
+    numbers_missing: list[str] = Field(default_factory=list)
+    numbers_extra: list[str] = Field(default_factory=list)
 
 
 class Usage(BaseModel):

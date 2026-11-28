@@ -70,16 +70,16 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 
 ## 6. Build: step 5, retrieval (Sun 29 Nov)
 
-- [ ] Chunking, BGE-M3 embeddings stored on disk, top-3 retrieval
-- [ ] Tests: deterministic retrieval, chunk IDs aligned across EN/RU
+- [x] `rag.py` (28 Nov): pluggable embedder (BGE-M3 through sentence-transformers; hashing fallback with no model), vectors cached on disk, top-3 per turn from the agent's own briefing book in its instruction language; wired into the runner (`retrieval: {embedder: …}` in the experiment)
+- [x] Tests: relevant section found in EN and RU, cache reused, one retriever per role and language, excerpts logged per turn
 
 ## 7. Build: step 6, translation (Mon 30 Nov)
 
 - [x] `translation/identity.py`, `roundtrip.py` (done in step 2)
-- [ ] `translation/nllb.py` + `infra/mt_service.py` (sentence splitting, language codes)
-- [ ] `translation/openai_mt.py` for Hy-MT2-7B (model card prompt format)
+- [x] `translation/nllb.py` + `infra/mt_service.py` (28 Nov): HTTP service, sentence splitting, language codes, retries; same service on the laptop (600M) and FINKI (3.3B)
+- [x] `translation/openai_mt.py` (28 Nov): any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2 in the pilot)
 - [ ] Back-translation client for TranslateGemma 27B (check its structured prompt through vLLM)
-- [~] Number-preservation check: `textcheck.numbers()` handles English and Russian number formats (27 Nov); still to wire into the channel
+- [x] Number-preservation check: every translated message records the numbers it lost or gained (`numbers_missing`, `numbers_extra`, 28 Nov)
 - [ ] NLLB tested on laptop CPU (distilled-600M); PyTorch CPU and transformers are installed in `.venv` (27 Nov)
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
@@ -99,7 +99,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 
 - [ ] **(you)** eduVPN + SSH key working
 - [ ] Apptainer vLLM image, model weights downloaded
-- [ ] `infra/slurm/serve_models.sbatch` (servers + runner in one job), `infra/tunnel.sh` (fallback)
+- [~] `infra/slurm/serve_models.sbatch` written (28 Nov): 3 vLLM servers + NLLB service + runner in one job; untested until access. `infra/tunnel.sh` (fallback) to do
 - [ ] Smoke run: 1 real negotiation per cell
 
 ## 10. Runner (Tue 1 Dec)

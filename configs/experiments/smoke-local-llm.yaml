@@ -1,0 +1,15 @@
+# Quicker laptop smoke test that needs only the local chat model (no NLLB, no BGE-M3 download):
+# English and Russian baselines, the LLM translator in both directions, and its round trip.
+#   python -m negmt.runner configs/experiments/smoke-local-llm.yaml
+id: smoke-local-llm
+model: local-small
+reps: 1
+cells: [A1, A2, B3, C2]
+persona_pairings: [P2]
+max_rounds: 4
+temperature: 0.7
+mt_systems: {MT1: identity, MT2: local-small-mt}
+retrieval: {embedder: hashing}
+concurrency: 2
+log_dir: logs/smoke-local-llm
+cache_dir: cache

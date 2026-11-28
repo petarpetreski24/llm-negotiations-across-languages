@@ -82,4 +82,5 @@ translators:
 # Retrieval embedders (configs/experiments/*.yaml -> retrieval: {embedder: <name>}).
 embedders:
   bge-m3: {kind: sentence_transformers, model: BAAI/bge-m3}   # the study's embedder (CPU is fine: ~100 chunks)
+  bge-m3-local: {kind: sentence_transformers, model: models/bge-m3}   # same model, from a local folder (laptop)
   hashing: {kind: hashing, dim: 1024}                         # no model: tests and offline smoke runs

@@ -1,7 +1,11 @@
 """Small text checks shared by the Russian-materials review and the translation analysis.
 
-- `numbers()`: the numbers in a text, normalised across English and Russian formats
-  (1,200.5 vs 1 200,5), so a translation can be checked for dropped or changed numbers.
+- `quantities()`: the numbers in a text, each with the unit it belongs to (volume, money,
+  percent, years), read the same way in English and Russian: 1,200.5 = 1 200,5;
+  "five-year" = «пятилетний» = 5 years; "USD 500 million" = «500 млн долларов» = 500 money.
+  `compare_quantities()` finds numbers a translation dropped, added or moved to another unit
+  (the laptop smoke run turned "25 bcm" into «25 миллиардов долларов»); `compare_numbers()`
+  ignores units.
 - `chrf()`: character n-gram F-score (orders 1-6, beta 2, averaged over orders as in
   sacrebleu), used to compare an English source with its back-translation.
 - `jinja_parts()`, `latin_words()`, `mentions_translation()`, `number_words()`: checks
@@ -13,9 +17,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+# digits not glued to a letter, so "m3" or "B2" are not read as numbers
 _NUMBER = {
-    "en": re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"),
-    "ru": re.compile(r"\d{1,3}(?:[   ]\d{3})+(?:,\d+)?|\d+(?:,\d+)?"),
+    "en": re.compile(r"(?<![^\W_])(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"),
+    "ru": re.compile(r"(?<![^\W_])(?:\d{1,3}(?:[   ]\d{3})+(?:,\d+)?|\d+(?:,\d+)?)"),
 }
 
 
@@ -29,62 +34,132 @@ def _canonical(raw: str, lang: str) -> str:
     return str(int(raw)) if raw.isdigit() else raw
 
 
+# ---- numbers written as words
+
 _EN_WORDS = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-    "seventeen eighteen nineteen".split()) if i >= 2}  # "one" is skipped: usually a pronoun
+    "seventeen eighteen nineteen".split()) if w != "one"}  # "one" is usually a pronoun
 _EN_WORDS.update({w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), start=2)})
-_RU_STEMS = {  # word -> value, all case forms of 2..20 and the tens
-    2: "два две двух двум двумя", 3: "три трёх трех трём трем тремя",
+_RU_FORMS = {  # every case form of 0, 2..10, the tens and the hundreds ("один" is skipped, like "one")
+    0: "ноль нуль нуля нулю нулём нулем", 2: "два две двух двум двумя", 3: "три трёх трех трём трем тремя",
     4: "четыре четырёх четырех четырём четырем четырьмя", 5: "пять пяти пятью", 6: "шесть шести шестью",
     7: "семь семи", 8: "восемь восьми восемью восьмью", 9: "девять девяти девятью", 10: "десять десяти десятью",
     20: "двадцать двадцати двадцатью", 30: "тридцать тридцати тридцатью", 40: "сорок сорока",
     50: "пятьдесят пятидесяти пятьюдесятью", 60: "шестьдесят шестидесяти", 70: "семьдесят семидесяти",
-    80: "восемьдесят восьмидесяти", 90: "девяносто девяноста",
+    80: "восемьдесят восьмидесяти", 90: "девяносто девяноста", 100: "сто ста",
+    200: "двести двухсот", 300: "триста трёхсот трехсот", 400: "четыреста четырёхсот четырехсот",
+    500: "пятьсот пятисот", 600: "шестьсот шестисот", 700: "семьсот семисот", 800: "восемьсот восьмисот",
+    900: "девятьсот девятисот",
 }
-_RU_WORDS = {form: value for value, forms in _RU_STEMS.items() for form in forms.split()}
+_RU_WORDS = {form: value for value, forms in _RU_FORMS.items() for form in forms.split()}
 for _value, _stem in zip(range(11, 20), "одиннадцат двенадцат тринадцат четырнадцат пятнадцат шестнадцат "
                                         "семнадцат восемнадцат девятнадцат".split()):
     _RU_WORDS.update({_stem + end: _value for end in ("ь", "и", "ью")})
-_WORD_TOKEN = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
+# Russian writes "five-year" as one adjective: пятилетний, трёхлетнего, пятнадцатилетний ...
+_RU_YEARS_VALUE = {"двух": 2, "трёх": 3, "трех": 3, "четырёх": 4, "четырех": 4, "пяти": 5, "шести": 6, "семи": 7,
+                   "восьми": 8, "девяти": 9, "десяти": 10, "одиннадцати": 11, "двенадцати": 12, "тринадцати": 13,
+                   "четырнадцати": 14, "пятнадцати": 15, "двадцати": 20, "тридцати": 30, "сорока": 40,
+                   "пятидесяти": 50}
+_RU_YEARS_ADJ = re.compile(r"^(" + "|".join(sorted(_RU_YEARS_VALUE, key=len, reverse=True)) + r")летн")
+_WORD = re.compile(r"[^\W\d_]+")
 
 
-def _word_numbers(text: str, lang: str) -> list[str]:
-    """Cardinal numbers written as words: "twenty-three" / «двадцать три» -> 23. A word that starts
-    a compound adjective ("three-year") is skipped, as Russian writes those as one word («трёхлетний»)."""
+def _joins(prev: int, value: int) -> bool:
+    """Whether a number word continues the previous one: двести + пятьдесят, twenty + three."""
+    if prev >= 100 and prev % 100 == 0:
+        return value < 100
+    return prev >= 20 and prev % 10 == 0 and prev % 100 != 0 and value < 10
+
+
+def _word_numbers(text: str, lang: str) -> list[tuple[int, int, int, str]]:
+    """[(value, start, end, unit)] for numbers written as words; unit is "years" for «пятилетний»."""
     table = _EN_WORDS if lang == "en" else _RU_WORDS
-    values, prev_tens = [], False
-    for m in _WORD_TOKEN.finditer(text.lower()):
-        parts = m.group().split("-")
-        v = table.get(parts[0])
-        if v is None:
-            prev_tens = False
+    low = text.lower()
+    out: list[list] = []
+    prev_end = -1  # end of the previous number word, or -1 if the previous word was not one
+    for m in _WORD.finditer(low):
+        word = m.group()
+        adjacent = prev_end >= 0 and re.fullmatch(r"[\s-]+|\s+and\s+", low[prev_end:m.start()]) is not None
+        adj = _RU_YEARS_ADJ.match(word) if lang == "ru" else None
+        if adj:
+            out.append([_RU_YEARS_VALUE[adj.group(1)], m.start(), m.end(), "years"])
+            prev_end = -1
             continue
-        if len(parts) > 1:
-            unit = table.get(parts[1])
-            if v >= 20 and v % 10 == 0 and unit is not None and unit < 10:
-                values.append(v + unit)  # twenty-three
-            prev_tens = False
-            continue  # compound adjective: three-year
-        if prev_tens and v < 10:
-            values[-1] += v  # двадцать три
-            prev_tens = False
+        if lang == "en" and word == "hundred" and adjacent and out and out[-1][2] == prev_end and out[-1][0] < 10:
+            out[-1][0] *= 100  # five hundred
+            out[-1][2] = prev_end = m.end()
             continue
-        values.append(v)
-        prev_tens = v >= 20 and v % 10 == 0
-    return [str(v) for v in values]
+        if lang == "en" and word == "and" and prev_end >= 0:
+            continue  # "two hundred and fifty": the next word may still join
+        value = table.get(word)
+        if value is None:
+            prev_end = -1
+            continue
+        if adjacent and out and out[-1][2] == prev_end and _joins(out[-1][0], value):
+            out[-1][0] += value  # twenty-three, двадцать три, двести пятьдесят
+            out[-1][2] = m.end()
+        else:
+            out.append([value, m.start(), m.end(), ""])
+        prev_end = m.end()
+    return [tuple(x) for x in out]
+
+
+# ---- units
+
+_UNIT_AFTER = {
+    "en": re.compile(
+        r"\s*-?\s*(?:(?:billion|million|thousand|bn|mn)\b\.?\s*)?(?:of\s+)?"
+        r"(?:(?P<volume>bcm\b|cubic\s+met|km3\b|km³|m3\b|m³)|(?P<money>(?:us\s+)?dollars?\b|usd\b)"
+        r"|(?P<percent>%|percent\b|per\s*cent\b)|(?P<years>years?\b|yrs?\b))", re.I),
+    "ru": re.compile(
+        r"\s*-?\s*(?:(?:млрд|млн|тыс)\.?\s*|(?:миллиард|миллион|тысяч)\w*\s+)?"
+        r"(?:(?P<volume>км³|км3\b|м³|м3\b|кубическ|кубометр|куб\.?\s*к?м)|(?P<money>доллар|usd\b)"
+        r"|(?P<percent>%|процент)|(?P<years>лет\b|год|летн))", re.I),
+}
+_UNIT_BEFORE = re.compile(r"(?:\$|\bus\$|\busd)\s*$", re.I)  # $500 million, USD 250 million
+
+
+def _unit(text: str, start: int, end: int, lang: str, value: float) -> str:
+    if 1800 <= value <= 2100 and float(value).is_integer():
+        return ""  # a calendar year: «договор 1929 года» is not "1929 years"
+    m = _UNIT_AFTER[lang].match(text, end)
+    if m:
+        return next(k for k, v in m.groupdict().items() if v)
+    if _UNIT_BEFORE.search(text[max(0, start - 6):start]):
+        return "money"
+    return ""
+
+
+def quantities(text: str, lang: str) -> list[tuple[str, str]]:
+    """[(value, unit)] in reading order; unit is volume, money, percent, years or ""."""
+    found = []
+    for m in _NUMBER[lang].finditer(text):
+        value = _canonical(m.group(), lang)
+        found.append((m.start(), value, _unit(text, m.start(), m.end(), lang, float(value))))
+    for value, start, end, unit in _word_numbers(text, lang):
+        found.append((start, str(value), unit or _unit(text, start, end, lang, value)))
+    return [(v, u) for _, v, u in sorted(found)]
 
 
 def numbers(text: str, lang: str) -> Counter[str]:
     """Numbers in a text, e.g. "USD 6.8 billion" (en) and «6,8 млрд» (ru) both give 6.8;
     "seven years" and «семь лет» both give 7."""
-    found = Counter(_canonical(m.group(), lang) for m in _NUMBER[lang].finditer(text))
-    found.update(_word_numbers(text, lang))
-    return found
+    return Counter(v for v, _ in quantities(text, lang))
 
 
 def compare_numbers(source: str, src: str, target: str, tgt: str) -> tuple[list[str], list[str]]:
     """(numbers missing from the target, numbers only in the target), each text read in its own format."""
     a, b = numbers(source, src), numbers(target, tgt)
+    return sorted((a - b).elements()), sorted((b - a).elements())
+
+
+def compare_quantities(source: str, src: str, target: str, tgt: str) -> tuple[list[str], list[str]]:
+    """Like compare_numbers, but a number that changed its unit counts as changed: ("35 volume" missing,
+    "35 money" extra). Entries read "<value> <unit>", or just "<value>" when no unit is attached."""
+    def as_counter(text: str, lang: str) -> Counter[str]:
+        return Counter(f"{v} {u}".strip() for v, u in quantities(text, lang))
+
+    a, b = as_counter(source, src), as_counter(target, tgt)
     return sorted((a - b).elements()), sorted((b - a).elements())
 
 

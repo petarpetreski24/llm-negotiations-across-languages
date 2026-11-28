@@ -1,0 +1,17 @@
+# First real run on FINKI (Tue 1 - Wed 2 Dec, once the servers are up): one negotiation per cell
+# variant and negotiator, Hawk-Dove pairing. 12 variants x 2 models = 24 runs.
+# Pass criteria: no crashes, every reply valid within 2 retries, every message in its dialogue
+# language, and a sensible offer in each opening message (read 5 by eye).
+#   sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml
+id: smoke-finki
+model: [qwen3.8-27b, gemma-4-31b]
+reps: 1
+cells: all
+persona_pairings: [P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-3.3b, MT2: hy-mt2-7b}
+retrieval: {embedder: bge-m3}
+concurrency: 24
+log_dir: logs/smoke-finki
+cache_dir: cache

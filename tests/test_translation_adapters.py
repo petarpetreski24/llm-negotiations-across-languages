@@ -90,16 +90,17 @@ def test_service_endpoints():
         server.shutdown()
 
 
-class NumberDroppingTranslator:
-    name = "drop"
+class UnitSwappingTranslator:
+    """Turns cubic metres into dollars, as NLLB did once in the laptop smoke run."""
+    name = "swap"
 
     def translate(self, text, src, tgt):
-        return TranslationResult(text=text.replace("35", "five and thirty"), system=self.name)
+        return TranslationResult(text=text.replace("35 bcm", "35 миллиардов долларов"), system=self.name)
 
 
-def test_channel_records_number_mismatches():
-    spec = ChannelSpec(mode="mt", system="drop")
-    rec = Channel(spec, {"drop": NumberDroppingTranslator()}).deliver("We offer 35 bcm from 2027.", "en", "ru")
-    assert rec.numbers_missing == ["35"] and rec.numbers_extra == []
+def test_channel_records_number_and_unit_changes():
+    spec = ChannelSpec(mode="mt", system="swap")
+    rec = Channel(spec, {"swap": UnitSwappingTranslator()}).deliver("We offer 35 bcm from 2027.", "en", "ru")
+    assert rec.numbers_missing == ["35 volume"] and rec.numbers_extra == ["35 money"]
     ok = Channel(ChannelSpec(mode="none"), {}).deliver("35 bcm", "en", "en")
     assert ok.numbers_missing == [] and ok.numbers_extra == []

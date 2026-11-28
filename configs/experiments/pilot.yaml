@@ -1,13 +1,15 @@
-# Pilot (3-4 Dec): ~10 runs per key cell to calibrate BATNAs and check models.
+# Pilot (Thu 3 - Fri 4 Dec): calibrate the walk-away values, choose the main negotiator, measure speed.
+# 9 cell variants x 2 pairings x 10 repetitions x 2 negotiators = 360 runs.
+# The go/no-go gates are in PLAN.md §14; read them off with: python -m negmt.summary logs/pilot
 id: pilot
-model: qwen3.8-27b
+model: [qwen3.8-27b, gemma-4-31b]
 reps: 10
 cells: [A1, A2, B1, B2, B3, C1]
-persona_pairings: [P2]
+persona_pairings: [P1, P2]
 max_rounds: 10
 temperature: 0.7
 mt_systems: {MT1: nllb-200-3.3b, MT2: hy-mt2-7b}
 retrieval: {embedder: bge-m3}
-concurrency: 32
+concurrency: 48
 log_dir: logs/pilot
 cache_dir: cache

@@ -140,9 +140,12 @@ def test_agents_get_briefing_excerpts_in_their_instruction_language(scenario, ce
     for s in specs:
         _, turns, _ = read_run(log_path(e.log_dir, s.run_id))
         later = [t for t in turns if t.retrieved]
-        assert later, s.run_id  # every reply after the first has a message to search with
+        assert later, s.run_id  # replies after the first have a message to search with
         for t in later:
-            assert len(t.retrieved) == 3 and all(cid.startswith(f"{t.speaker}/") for cid in t.retrieved)
+            assert len(t.retrieved) <= 3 and all(cid.startswith(f"{t.speaker}/") for cid in t.retrieved)
+        for role in ("aldoria", "veskaria"):  # no section is shown twice to the same agent
+            ids = [cid for t in turns if t.speaker == role for cid in t.retrieved]
+            assert len(ids) == len(set(ids))
 
 
 def test_summary_of_a_log_folder(scenario, cells, tmp_path, capsys):
@@ -151,7 +154,18 @@ def test_summary_of_a_log_folder(scenario, cells, tmp_path, capsys):
     variants, pairings = cells
     e = exp(tmp_path, reps=1, cells=["A1", "B2"], persona_pairings=["P1"])
     run_experiment(e, scenario, plan_runs(e, variants, pairings), *factories(scenario), PlainPromptBuilder())
-    rows = summarize(e.log_dir)
+    rows, totals = summarize(e.log_dir, scenario)
     assert len(rows) == 3 and {r["status"] for r in rows} == {"deal"}
     assert all(r["read"] > 0 and r["retries"] == 0 for r in rows)
+    assert totals["deal_rate"] == 1.0 and totals["first_try_valid_rate"] == 1.0 and totals["right_language_rate"] == 1.0
+    assert totals["missed_deals"] == "0/0" and totals["translated_messages"] > 0
     assert summary_main([e.log_dir]) == 0 and "3 runs" in capsys.readouterr().out
+    assert summary_main([e.log_dir, "--json"]) == 0 and '"deal_rate": 1.0' in capsys.readouterr().out
+
+
+def test_several_negotiators_share_one_grid(cells, tmp_path):
+    variants, pairings = cells
+    e = exp(tmp_path, reps=2, cells=["A1"], persona_pairings=["P2"], model=["qwen3.8-27b", "gemma-4-31b"])
+    specs = plan_runs(e, variants, pairings)
+    assert [s.agents["aldoria"].model for s in specs] == ["qwen3.8-27b", "gemma-4-31b"] * 2
+    assert len({s.run_id for s in specs}) == 4  # the model is part of the run id

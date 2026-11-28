@@ -65,12 +65,17 @@ class Agent:
         self.schema = agent_output_json_schema(scenario)
         self.history: list[dict[str, str]] = []  # alternating user / assistant, append-only
         self.last_plan = ""
+        self.shown: set[str] = set()  # briefing sections already shown to this agent
 
     def act(self, round_no: int, incoming: Optional[str]) -> AgentTurn:
         retrieved: list[tuple[str, str]] = []
         if self.retriever is not None:
             query = " ".join(x for x in (incoming, self.last_plan) if x)
-            retrieved = self.retriever.retrieve(query, k=3) if query else []
+            hits = self.retriever.retrieve(query, k=3) if query else []
+            # Sections shown earlier are still in the conversation, so only new ones are added
+            # (in the laptop smoke run, 43% of the top 3 had been shown before).
+            retrieved = [(cid, text) for cid, text in hits if cid not in self.shown]
+            self.shown.update(cid for cid, _ in retrieved)
         turn_msg = self.prompts.turn_message(
             self.spec, round_no, self.max_rounds, incoming, [text for _, text in retrieved]
         )

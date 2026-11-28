@@ -23,6 +23,11 @@ class NLLBServiceTranslator:
         self.backoff = backoff
         self._http = httpx.Client(timeout=timeout, transport=transport)
 
+    def health(self) -> dict:
+        r = self._http.get(f"{self.base_url}/health")
+        r.raise_for_status()
+        return r.json()
+
     def translate(self, text: str, src: str, tgt: str) -> TranslationResult:
         t0 = time.perf_counter()
         last: Exception | None = None

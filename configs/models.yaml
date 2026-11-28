@@ -1,12 +1,16 @@
 # Model endpoints. PROPOSED FINKI-only line-up, NOT CONFIRMED (see docs/requests/finki-gpu-request.md).
 # Every model runs as its own server on a FINKI GPU and is reached over HTTP on the node (localhost ports).
 # base_url_env names an environment variable (set in .env or the SLURM job); base_url is the fallback.
+# served_name is what infra/slurm/serve_models.sbatch passes to vLLM as --served-model-name, so it stays
+# the same whichever checkpoint is loaded; `checkpoint` (informational) is the one we plan to load, and
+# every run folder gets a _serving-*.json with what the servers actually report.
 
 models:
   # Phase 1: negotiators
   qwen3.8-27b:                       # main negotiator; also the second judge on the 150 human-labelled messages
     kind: openai_compat
-    served_name: Qwen/Qwen3.8-27B
+    checkpoint: Qwen/Qwen3.8-27B-FP8   # official FP8, 30.9 GB (BF16: Qwen/Qwen3.8-27B, 55.6 GB)
+    served_name: qwen3.8-27b
     base_url_env: NEGOTIATOR_BASE_URL
     base_url: http://localhost:8000/v1
     sampling: {top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}   # model card, non-thinking mode
@@ -15,7 +19,8 @@ models:
 
   gemma-4-31b:                       # second negotiator; also the translation-error judge (phase 2)
     kind: openai_compat
-    served_name: google/gemma-4-31B-it
+    checkpoint: RedHatAI/gemma-4-31B-it-FP8-dynamic   # 33.3 GB; BF16 google/gemma-4-31B-it is 62.5 GB (2 GPUs)
+    served_name: gemma-4-31b
     base_url_env: NEGOTIATOR2_BASE_URL
     base_url: http://localhost:8001/v1
     extra_body: {chat_template_kwargs: {enable_thinking: false}}
@@ -50,11 +55,13 @@ translators:
   identity: {kind: identity}                     # A/A test: channel present, changes nothing
   nllb-200-3.3b:                                 # MT1: classic open translation model
     kind: nllb_service
+    checkpoint: facebook/nllb-200-3.3B           # 17.6 GB of fp32 files, served in fp16
     base_url_env: NLLB_BASE_URL
     base_url: http://localhost:8003
   hy-mt2-7b:                                     # MT2: LLM-based translation model
     kind: openai_mt
-    served_name: tencent/Hy-MT2-7B
+    checkpoint: tencent/Hy-MT2-7B                # BF16, 16.1 GB
+    served_name: hy-mt2-7b
     base_url_env: MT2_BASE_URL
     base_url: http://localhost:8002/v1
     sampling: {top_k: 20, top_p: 0.6, repetition_penalty: 1.05}   # Hunyuan-MT card; check for Hy-MT2
@@ -75,12 +82,13 @@ translators:
     timeout: 900
   translategemma-27b:                            # phase 2 only: back-translation for the error analysis
     kind: translategemma
-    served_name: google/translategemma-27b-it
+    checkpoint: google/translategemma-27b-it     # 54.9 GB; GATED with manual approval: request access early
+    served_name: translategemma-27b
     base_url_env: BACKTRANSLATE_BASE_URL
     base_url: http://localhost:8004/v1
 
 # Retrieval embedders (configs/experiments/*.yaml -> retrieval: {embedder: <name>}).
 embedders:
-  bge-m3: {kind: sentence_transformers, model: BAAI/bge-m3}   # the study's embedder (CPU is fine: ~100 chunks)
+  bge-m3: {kind: sentence_transformers, model: BAAI/bge-m3, model_env: BGE_M3_PATH}   # the study's embedder; BGE_M3_PATH = local folder
   bge-m3-local: {kind: sentence_transformers, model: models/bge-m3}   # same model, from a local folder (laptop)
   hashing: {kind: hashing, dim: 1024}                         # no model: tests and offline smoke runs

@@ -103,5 +103,11 @@ class OpenAICompatClient:
         )
         return LLMResponse(text=text, model=self.model, input_tokens=usage["in"], output_tokens=usage["out"], ms=ms)
 
+    def models(self) -> list[dict[str, Any]]:
+        """What the server says it serves; vLLM adds the checkpoint it loaded as "root"."""
+        r = self._http.get(f"{self.base_url}/models")
+        r.raise_for_status()
+        return r.json().get("data", [])
+
     def close(self) -> None:
         self._http.close()

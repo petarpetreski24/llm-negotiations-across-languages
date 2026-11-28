@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import threading
 from pathlib import Path
@@ -112,12 +113,13 @@ class Retriever:
 
 
 def make_embedder(cfg: dict) -> Embedder:
-    """From a configs/models.yaml `embedders` entry."""
+    """From a configs/models.yaml `embedders` entry; `model_env` can name a variable with a local folder."""
     kind = cfg["kind"]
     if kind == "hashing":
         return HashingEmbedder(cfg.get("dim", 1024))
     if kind == "sentence_transformers":
-        return SentenceTransformerEmbedder(cfg["model"], device=cfg.get("device"))
+        model = (os.environ.get(cfg["model_env"]) if cfg.get("model_env") else None) or cfg["model"]
+        return SentenceTransformerEmbedder(model, device=cfg.get("device"))
     raise ValueError(f"unknown embedder kind {kind!r}")
 
 

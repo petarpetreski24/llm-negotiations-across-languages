@@ -65,3 +65,10 @@ def test_make_embedder():
     assert make_embedder({"kind": "sentence_transformers", "model": "BAAI/bge-m3"}).name == "BAAI/bge-m3"
     with pytest.raises(ValueError):
         make_embedder({"kind": "nope"})
+
+
+def test_embedder_folder_from_environment(monkeypatch):
+    monkeypatch.setenv("BGE_M3_PATH", "/weights/BAAI/bge-m3")
+    assert make_embedder({"kind": "sentence_transformers", "model": "BAAI/bge-m3", "model_env": "BGE_M3_PATH"}).name == "/weights/BAAI/bge-m3"
+    monkeypatch.delenv("BGE_M3_PATH")
+    assert make_embedder({"kind": "sentence_transformers", "model": "BAAI/bge-m3", "model_env": "BGE_M3_PATH"}).name == "BAAI/bge-m3"

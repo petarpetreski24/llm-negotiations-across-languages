@@ -92,3 +92,25 @@ def test_retry_is_worded_in_the_instruction_language(scenario):
     assert agent.act(1, None).retries == 1
     retry = llm.calls[1][-1]["content"]
     assert "должно быть написано на русском языке" in retry and langcheck.detect(retry) == "ru"
+
+
+class FixedRetriever:
+    def __init__(self, hits):
+        self.hits = hits
+
+    def retrieve(self, query, k=3):
+        return self.hits[:k]
+
+
+def test_sections_already_shown_are_not_repeated(scenario):
+    spec = AgentSpec(role="aldoria", persona="dove", instr_lang="en", dialog_lang="en", model="scripted")
+    llm = ScriptedLLM([reply(), reply(), reply()])
+    agent = Agent(spec, scenario, llm, PlainPromptBuilder(), max_rounds=10,
+                  retriever=FixedRetriever([("a#c1", "A one."), ("a#c2", "A two."), ("a#c3", "A three.")]))
+    first = agent.act(1, "Your proposal?")
+    assert first.retrieved == ["a#c1", "a#c2", "a#c3"]
+    agent.retriever.hits = [("a#c2", "A two."), ("a#c4", "A four."), ("a#c1", "A one.")]
+    second = agent.act(2, "Another proposal?")
+    assert second.retrieved == ["a#c4"] and "A four." in second.turn_message and "A two." not in second.turn_message
+    agent.retriever.hits = [("a#c4", "A four.")]
+    assert agent.act(3, "Final?").retrieved == []

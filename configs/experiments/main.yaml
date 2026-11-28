@@ -1,0 +1,16 @@
+# Main grid (from Sat 5 Dec). FROZEN AFTER THE PILOT (git tag v1.0-frozen): the walk-away values in
+# configs/scenario/ostra.yaml, the negotiators and MT2 may still change until then.
+# 12 cell variants x 2 pairings x 40 repetitions x 2 negotiators = 1,920 runs.
+#   sbatch infra/slurm/serve_models.sbatch configs/experiments/main.yaml
+id: main
+model: [qwen3.8-27b, gemma-4-31b]
+reps: 40
+cells: all
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-3.3b, MT2: hy-mt2-7b}
+retrieval: {embedder: bge-m3}
+concurrency: 48
+log_dir: logs/main
+cache_dir: cache

@@ -14,6 +14,7 @@ Logs are written atomically (see logio.write_run), so a crashed run leaves no lo
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import threading
 import time
@@ -42,7 +43,7 @@ RetrieverFactory = Callable[[RunSpec], Mapping[str, Any]]  # spec -> {role: retr
 @dataclass
 class Experiment:
     id: str
-    model: str
+    model: str | list[str]  # one negotiator, or several that each play the full grid
     reps: int
     cells: list[str] | str = "all"
     persona_pairings: list[str] = field(default_factory=lambda: ["P1", "P2"])
@@ -53,6 +54,10 @@ class Experiment:
     log_dir: str = "logs"
     cache_dir: Optional[str] = "cache"
     retrieval: Optional[dict[str, Any]] = None  # {embedder: <name in models.yaml>}; None = no briefing excerpts
+
+    @property
+    def models(self) -> list[str]:
+        return [self.model] if isinstance(self.model, str) else list(self.model)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "Experiment":
@@ -70,10 +75,11 @@ def plan_runs(exp: Experiment, variants: list[CellVariant], pairings: Mapping[st
     for v in chosen:
         for p in exp.persona_pairings:
             for rep in range(exp.reps):
-                specs.append(build_run_spec(
-                    experiment=exp.id, variant=v, pairing_name=p, pairing=pairings[p], rep=rep, model=exp.model,
-                    mt_systems=exp.mt_systems, max_rounds=exp.max_rounds, temperature=exp.temperature,
-                ))
+                for model in exp.models:  # interleaved, so both negotiator servers stay busy
+                    specs.append(build_run_spec(
+                        experiment=exp.id, variant=v, pairing_name=p, pairing=pairings[p], rep=rep, model=model,
+                        mt_systems=exp.mt_systems, max_rounds=exp.max_rounds, temperature=exp.temperature,
+                    ))
     return specs
 
 
@@ -85,6 +91,7 @@ class RunSummary:
     crashed: list[tuple[str, str]] = field(default_factory=list)
     status_counts: dict[str, int] = field(default_factory=dict)
     seconds: float = 0.0
+    last: str = ""  # the run that just finished, with its status
 
 
 def run_experiment(
@@ -121,8 +128,11 @@ def run_experiment(
                 res = fut.result()
                 summary.finished += 1
                 summary.status_counts[res.outcome.status] = summary.status_counts.get(res.outcome.status, 0) + 1
+                summary.last = f"{spec.run_id} {res.outcome.status}"
             except Exception as err:  # infrastructure failure: no log written, rerun later
                 summary.crashed.append((spec.run_id, f"{type(err).__name__}: {err}"))
+                summary.last = f"{spec.run_id} CRASHED {type(err).__name__}"
+            summary.seconds = time.perf_counter() - t0
             if progress:
                 progress(summary)
     summary.seconds = time.perf_counter() - t0
@@ -196,14 +206,40 @@ def _retrievers_from_config(exp: Experiment, models_cfg: Mapping[str, Any], root
     return factory
 
 
+def serving_info(exp: Experiment, models_cfg: Mapping[str, Any], llm_factory: LLMFactory,
+                 translator_factory: TranslatorFactory) -> dict[str, Any]:
+    """Which checkpoint actually answers behind each name, as the servers report it."""
+    info: dict[str, Any] = {"experiment": exp.id, "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+    def ask(name: str, fn):
+        try:
+            info[name] = fn()
+        except Exception as err:
+            info[name] = f"unavailable: {type(err).__name__}"
+
+    for model in exp.models:
+        ask(f"model {model}", lambda model=model: [{k: m.get(k) for k in ("id", "root", "max_model_len")}
+                                                   for m in llm_factory(model, "check", None).models()])
+    for system in sorted(set(exp.mt_systems.values())):
+        t = translator_factory(system)
+        if hasattr(t, "health"):
+            ask(f"translator {system}", t.health)
+        elif hasattr(t, "client"):
+            ask(f"translator {system}", lambda t=t: [{k: m.get(k) for k in ("id", "root")} for m in t.client.models()])
+    if exp.retrieval:
+        info["embedder"] = models_cfg["embedders"][exp.retrieval["embedder"]]
+    return info
+
+
 def check_endpoints(exp: Experiment, models_cfg: Mapping[str, Any], llm_factory: LLMFactory,
                     translator_factory: TranslatorFactory) -> int:
     """Smoke-test every service an experiment needs before starting it. Returns 1 if any fails."""
     from negmt.rag import make_embedder
 
     checks: list[tuple[str, Callable[[], str]]] = [
-        (f"model {exp.model}", lambda: llm_factory(exp.model, "check", None).chat(
-            [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=8)[0]),
+        (f"model {model}", lambda model=model: llm_factory(model, "check", None).chat(
+            [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=8)[0])
+        for model in exp.models
     ]
     for slot, system in sorted(exp.mt_systems.items()):
         checks.append((f"translator {slot}={system}",
@@ -211,6 +247,7 @@ def check_endpoints(exp: Experiment, models_cfg: Mapping[str, Any], llm_factory:
     if exp.retrieval:
         name = exp.retrieval["embedder"]
         checks.append((f"embedder {name}", lambda: f"{len(make_embedder(models_cfg['embedders'][name]).embed(['test'])[0])} dims"))
+    checks.append(("checkpoints", lambda: serving_info(exp, models_cfg, llm_factory, translator_factory)))
     failed = 0
     for label, fn in checks:
         t0 = time.perf_counter()
@@ -256,7 +293,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     variants, pairings = load_cells(root / "cells.yaml")
     specs = plan_runs(exp, variants, pairings)
     done = sum(1 for s in specs if log_path(exp.log_dir, s.run_id).exists())
-    print(f"{exp.id}: {len(specs)} runs planned, {done} already logged, model {exp.model}")
+    print(f"{exp.id}: {len(specs)} runs planned, {done} already logged, models {', '.join(exp.models)}", flush=True)
     if args.dry_run:
         for s in specs[:20]:
             print("  ", s.run_id, s.channel.mode, s.channel.system or "")
@@ -270,11 +307,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.check:
         return check_endpoints(exp, models_cfg, llm_factory, translator_factory)
     retriever_factory = _retrievers_from_config(exp, models_cfg, root)
+    Path(exp.log_dir).mkdir(parents=True, exist_ok=True)  # record what served this run, next to its logs
+    (Path(exp.log_dir) / f"_serving-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(
+        json.dumps(serving_info(exp, models_cfg, llm_factory, translator_factory), indent=1), encoding="utf-8")
 
-    def progress(s: RunSummary):
-        n = s.finished + len(s.crashed)
-        if n % 10 == 0 or n == s.planned - s.skipped:
-            print(f"  {n}/{s.planned - s.skipped} done, crashed {len(s.crashed)}, {s.status_counts}", flush=True)
+    def progress(s: RunSummary):  # one line per finished run, so a SLURM log shows where the job is
+        n, total = s.finished + len(s.crashed), s.planned - s.skipped
+        eta = s.seconds / n * (total - n) if n else 0
+        print(f"  [{n}/{total}] {s.last} | elapsed {s.seconds / 60:.0f} min, about {eta / 60:.0f} min left"
+              f" | crashed {len(s.crashed)} | {s.status_counts}", flush=True)
 
     summary = run_experiment(exp, scenario, specs, llm_factory, translator_factory,
                              TemplatePromptBuilder(root), progress, retriever_factory)

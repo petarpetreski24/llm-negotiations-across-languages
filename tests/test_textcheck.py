@@ -56,6 +56,35 @@ def test_numbers_written_as_words():
     assert tc.numbers("заполнение за семь лет, двадцать три миллиона человек", "ru") == {"7": 1, "23": 1}
     assert tc.number_mismatch("over 7 years", "за семь лет") == ([], [])
     assert tc.number_mismatch("from three to five years", "от трёх до пяти лет") == ([], [])
-    assert tc.numbers("a three-year period, one of them", "en") == {}  # compound adjective; "one" skipped
-    assert tc.numbers("пятнадцатилетний срок", "ru") == {}
+    assert tc.numbers("a three-year period, one of them", "en") == {"3": 1}  # "one" is skipped (pronoun)
+    assert tc.numbers("пятнадцатилетний срок, десятилетие", "ru") == {"15": 1}  # a decade is not a number
     assert tc.numbers("в течение шестнадцати месяцев", "ru") == {"16": 1}
+    assert tc.numbers("five hundred million, two hundred and fifty, zero", "en") == {"500": 1, "250": 1, "0": 1}
+    assert tc.numbers("пятьсот миллионов, двести пятьдесят, ноль", "ru") == {"500": 1, "250": 1, "0": 1}
+    assert tc.numbers("30 billion m3 in B2", "en") == {"30": 1}  # digits glued to letters are not numbers
+
+
+@pytest.mark.parametrize("en, ru", [
+    ("a 5-year filling period", "пятилетний срок заполнения"),
+    ("over 7 years", "в течение семи лет"),
+    ("35 bcm per year", "35 млрд м³ в год"),
+    ("35 billion cubic metres", "35 млрд кубических метров"),
+    ("40 bcm", "40 км³"),
+    ("USD 250 million", "250 млн долларов США"),
+    ("$500 million", "пятьсот миллионов долларов"),
+    ("30% of the electricity", "30 процентов электроэнергии"),
+    ("the 1929 treaty", "договор 1929 года"),  # a calendar year carries no unit
+])
+def test_same_quantities_in_both_languages(en, ru):
+    assert tc.compare_quantities(en, "en", ru, "ru") == ([], [])
+
+
+@pytest.mark.parametrize("en, ru, missing, extra", [  # errors seen in the laptop smoke run
+    ("at least 25 bcm per year", "минимум 25 миллиардов долларов в год", ["25 volume"], ["25 money"]),
+    ("a release of 30 bcm", "выпуск 30 млрд. баррелей", ["30 volume"], ["30"]),
+    ("a release of 30 bcm", "освобождение 30 миллиардов метров", ["30 volume"], ["30"]),
+    ("the 500 million dollar compensation", "компенсации в размере 50 миллионов долларов", ["500 money"], ["50 money"]),
+])
+def test_unit_and_number_errors_are_caught(en, ru, missing, extra):
+    assert tc.compare_quantities(en, "en", ru, "ru") == (missing, extra)
+    assert tc.quantities("USD 250 million and 30%", "en") == [("250", "money"), ("30", "percent")]

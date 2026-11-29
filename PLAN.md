@@ -371,6 +371,9 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - Scenario properties (scripts and tests).
 - The Russian drafts pass all automatic checks (27 Nov); the native-speaker review is still to come.
 
+- **On the laptop (29 Nov):** Hy-MT2-7B (GGUF) runs with its card's prompt; CometKiwi runs offline. Hy-MT2 changed a number or unit in 1 of 5 English messages, NLLB-600M in 4 of 5, the 4B chat model in 2 of 5; none in Russian→English. CometKiwi barely separated them (0.81–0.85) and did not penalise the unit errors, so the number check and the judge stay necessary. Every system, Hy-MT2 included, rendered "acknowledges" (formula 1) as «признаёт» (formula 0), and «констатирует» came back as "notes" or "states".
+- **Access (29 Nov):** the token reads TranslateGemma and CometKiwi.
+
 **Not yet verified:**
 - The Russian quality of Qwen3.8-27B, Gemma 4 and TranslateGemma (their cards don't name Russian), and whether FP8 changes it.
 - Hy-MT2's quality claims (self-reported). Its prompt now follows the card; whether vLLM's released image loads it (the card says to build vLLM from source).
@@ -384,7 +387,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | # | Item | Who | When |
 |---|---|---|---|
 | 1 | Send the Part C follow-up to FINKI | you (with the supervisor) | Mon 30 Nov, morning |
-| 2 | Hugging Face token; request access to TranslateGemma; accept the CometKiwi licence | you | now (may need Google's review) |
+| 2 | ~~Hugging Face token; TranslateGemma access; CometKiwi licence~~ | you | done 29 Nov |
 | 3 | Find the Russian reviewer; send the guide and the sheet | you | Mon 30 Nov |
 | 4 | Choose the fallback if FINKI has no slot (A, B or C, §11) | you | Wed 2 Dec, 18:00 |
 | 5 | Author list; Overleaf or local LaTeX | you | Mon 30 Nov |

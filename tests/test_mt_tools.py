@@ -141,3 +141,18 @@ def test_sample_messages_from_logs():
         pytest.skip("smoke logs are not in the repository")
     msgs = mtcompare.sample_messages(logs, 10)
     assert set(msgs["src"]) == {"en", "ru"} and len(msgs) == 10
+
+
+def test_cometkiwi_can_use_a_local_encoder(tmp_path):
+    from negmt.qe import use_local_encoder
+
+    (tmp_path / "checkpoints").mkdir()
+    ckpt = tmp_path / "checkpoints" / "model.ckpt"
+    ckpt.write_bytes(b"")
+    (tmp_path / "hparams.yaml").write_text("encoder_model: XLM-RoBERTa\npretrained_model: microsoft/infoxlm-large\npool: avg\n")
+    enc = tmp_path / "infoxlm-large"
+    enc.mkdir()
+    assert use_local_encoder(ckpt, enc)
+    text = (tmp_path / "hparams.yaml").read_text()
+    assert f"pretrained_model: {enc.resolve().as_posix()}" in text and "pool: avg" in text
+    assert not use_local_encoder(ckpt, enc)  # idempotent

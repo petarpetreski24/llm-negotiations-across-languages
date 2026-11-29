@@ -35,6 +35,8 @@ export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 export TRANSLATEGEMMA_PATH=$TG BACKTRANSLATE_BASE_URL=http://localhost:8004/v1 NLLB_BASE_URL=http://localhost:8003
 export NEGOTIATOR_BASE_URL=http://localhost:8000/v1 NEGOTIATOR2_BASE_URL=http://localhost:8001/v1
 export COMETKIWI_PATH=${COMETKIWI_PATH:-$WEIGHTS/Unbabel/wmt22-cometkiwi-da/checkpoints/model.ckpt}
+export COMETKIWI_ENCODER=${COMETKIWI_ENCODER:-$WEIGHTS/microsoft/infoxlm-large}   # offline: tokenizer + config only
+QE_PYTHON=${QE_PYTHON:-$PROJECT/.venv-qe/bin/python}   # unbabel-comet lives in its own venv (it pins older numpy/pandas)
 TEXT_ONLY=(--limit-mm-per-prompt '{"image": 0, "video": 0}')
 
 serve() {  # serve <gpu> <port> <served name> <checkpoint> <memory share> [extra vLLM args...]
@@ -64,7 +66,7 @@ python -m negmt.backtranslate "$OUT/tables/messages.csv" --out "$OUT/backtransla
 
 # 3. CometKiwi on GPU 0 once TranslateGemma is done
 kill "$TG_PID"; sleep 20
-CUDA_VISIBLE_DEVICES=0 python -m negmt.qe "$OUT/backtranslation.csv" --out "$OUT/backtranslation-cometkiwi.csv" &  # needs unbabel-comet
+CUDA_VISIBLE_DEVICES=0 PYTHONPATH=$PROJECT/src "$QE_PYTHON" -m negmt.qe "$OUT/backtranslation.csv"   --out "$OUT/backtranslation-cometkiwi.csv" > "logs/cometkiwi-$SLURM_JOB_ID.log" 2>&1 &
 QE_PID=$!
 
 # 4. Error judge (Gemma 4 31B) on every back-translated message, then the reviewer's sample

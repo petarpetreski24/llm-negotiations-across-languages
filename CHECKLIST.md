@@ -9,11 +9,10 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 | What | Who | By |
 |---|---|---|
 | Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
-| Hugging Face token; request TranslateGemma access (gated; may need Google's review); accept the CometKiwi licence | **you** | now |
 | Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
 | Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
 | Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
-| While waiting: Hy-MT2 GGUF check on the laptop (needs you to start a second `llama-server`, infra/local/README.md), paper skeleton. Done 29 Nov: analysis code, G8 comparison, TranslateGemma client, judge, phase-2 job | me | Sun 29 Nov – Wed 2 Dec |
+| While waiting: paper skeleton. Done 29 Nov: analysis code, G8 comparison, TranslateGemma client, judge, phase-2 job, Hy-MT2 and CometKiwi tried on the laptop | me | Sun 29 Nov – Wed 2 Dec |
 
 ## 0. Planning (done 25 Nov)
 
@@ -34,7 +33,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [ ] **(you)** FINKI answer: slot dates, job limits, internet and download speed on the login node, vLLM in jobs, Apptainer, storage quota
 - [ ] **(you)** Fallback decision if there is no slot, by Wed 2 Dec 18:00 (PLAN.md §11)
 - [ ] **(you)** Find a Russian reviewer (~10 h); guide in [docs/russian-review/README.md](docs/russian-review/README.md)
-- [ ] **(you)** Hugging Face account and token; request access to `google/translategemma-27b-it` (gated); accept the licence of `Unbabel/wmt22-cometkiwi-da`
+- [x] **(you)** Hugging Face account and token in `.env`; TranslateGemma access granted and CometKiwi licence accepted (both checked with the token, 29 Nov)
 - [ ] **(you)** Author list; Overleaf or local LaTeX
 - [ ] Models confirmed by the pilot gates (Fri 4 Dec)
 - [ ] ~~Anthropic account with $20 credits~~ not needed (no external AI services)
@@ -98,7 +97,8 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] TranslateGemma 27B client (`translation/translategemma.py`): prompt rendered with the checkpoint's own chat template and sent as a completion (or structured content through the chat API); also usable as MT2
 - [x] Back-translation command (`python -m negmt.backtranslate`): never the forward system, chrF + number check, optional CometKiwi (`qe.py`), resumable. Laptop trial: brings back the name errors ("Aldour", "Odlori")
 - [x] Translator comparison for gate G8 (`python -m negmt.mtcompare`): sampled A1/A2 messages in both directions, number errors, CometKiwi, statement-formula probe (`configs/mt_probe.yaml`), verdict. Laptop trial (stand-ins): both NLLB-600M and the 4B chat model turned "acknowledges" (formula 1) into «признаёт» (formula 0)
-- [ ] Run Hy-MT2 itself on the laptop: 7B Q4_K_M GGUF downloaded 29 Nov; **you** start a second `llama-server` on port 8081 (command in infra/local/README.md), then I run `python -m negmt.mtcompare logs/smoke-local --systems hy-mt2-7b-gguf nllb-200-600m`. The card says its GGUFs need an unmerged llama.cpp kernel, so it may not load; then it is checked on FINKI
+- [x] Laptop check (29 Nov; Tencent's 7B Q4_K_M GGUF on llama.cpp b12831, which loaded it despite the card's warning; 10 smoke messages per system, statement-formula probe, CometKiwi): Hy-MT2 changed a number or unit in 1 of 5 English messages, NLLB-600M in 4 of 5, the 4B chat model in 2 of 5; none in Russian→English. CometKiwi barely separated them (0.81–0.85) and did not penalise the unit errors, so the number check and the judge stay necessary. Every system, Hy-MT2 included, rendered "acknowledges" (formula 1) as «признаёт» (formula 0), and «констатирует» came back as "notes" or "states". Results: `analysis/out/g8-laptop/` (not committed); stand-ins only, too few messages to compare quality
+- [x] CometKiwi tested offline on the laptop (separate environment `.venv-qe`, because unbabel-comet pins older numpy/pandas; `COMETKIWI_ENCODER` points it at a local copy of `microsoft/infoxlm-large`'s tokenizer and config, now in `infra/models-finki.txt`). From the main environment, `QE_PYTHON` runs it there
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 

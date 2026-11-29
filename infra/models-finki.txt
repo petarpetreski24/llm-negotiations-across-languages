@@ -13,3 +13,5 @@ BAAI/bge-m3 5617a9f61b028005a4858fdac845db406aefb181 1_Pooling/config.json colbe
 google/translategemma-27b-it 7d10f0b72f89a2d0f268cea30727d8b77c0d25c2 added_tokens.json chat_template.jinja config.json generation_config.json model-00001-of-00012.safetensors model-00002-of-00012.safetensors model-00003-of-00012.safetensors model-00004-of-00012.safetensors model-00005-of-00012.safetensors model-00006-of-00012.safetensors model-00007-of-00012.safetensors model-00008-of-00012.safetensors model-00009-of-00012.safetensors model-00010-of-00012.safetensors model-00011-of-00012.safetensors model-00012-of-00012.safetensors model.safetensors.index.json preprocessor_config.json processor_config.json special_tokens_map.json tokenizer.json tokenizer.model tokenizer_config.json
 # Unbabel/wmt22-cometkiwi-da: 2.3 GB
 Unbabel/wmt22-cometkiwi-da 1ad785194e391eebc6c53e2d0776cada8f83179a checkpoints/model.ckpt hparams.yaml
+# microsoft/infoxlm-large: tokenizer and config only (CometKiwi loads them by name; its weights are in the CometKiwi checkpoint)
+microsoft/infoxlm-large d616d637f0720deda963cebbfc630657d2b7d3ae config.json sentencepiece.bpe.model tokenizer.json

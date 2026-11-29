@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     results.to_csv(out / "messages.csv", index=False, encoding="utf-8")
     probes.to_csv(out / "formulas.csv", index=False, encoding="utf-8")
     summary.to_csv(out / "summary.csv", index=False, encoding="utf-8")
-    v = "; ".join(verdict(summary, a.systems[0], c) for c in a.systems[1:]) if len(a.systems) > 1 else "one system only"
+    v = "; ".join(dict.fromkeys(verdict(summary, a.systems[0], c) for c in a.systems[1:])) if len(a.systems) > 1         else "one system only"
     (out / "verdict.json").write_text(json.dumps({"verdict": v, "systems": a.systems}, ensure_ascii=False), encoding="utf-8")
     print(summary.to_string(index=False))
     print("\nformula checks that failed:")

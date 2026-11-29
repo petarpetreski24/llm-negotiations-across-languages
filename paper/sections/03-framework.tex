@@ -1,0 +1,36 @@
+% Framework and scenario. Budget: ~800 words (1.0 page with Fig. 1 and Table I).
+\section{Negotiation Framework}
+\label{sec:framework}
+
+\begin{figure}[t]
+  \centering
+  \figureorplaceholder{architecture.pdf}{Fig.~1, architecture: two agents (persona + country brief + private score table + retrieval over their own briefing book, in their instruction language) exchange only the \texttt{message} field through the translation channel (none, MT1, MT2 or a round trip); every turn is validated, logged and scored.}
+  \caption{Framework. Each agent reads its own briefing in its instruction language and sends only its message to the other side, through the translation channel of the condition}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Scenario}
+
+The scenario is a fictional bilateral crisis over the Ostra River (Table~\ref{tab:issues}). Upstream Aldoria is about to fill a dam that is a national symbol; downstream Veskaria draws most of its fresh water from the river, is in its third year of drought, and invokes a 1929 treaty that Aldoria never accepted. If the talks fail, both sides face legal and economic escalation, never military. Six issues are negotiated at once, each with five options: the reservoir filling period, the minimum water release in drought years, a compensation fund for farmers, discounted electricity, monitoring and data sharing, and the wording of a joint statement on the 1929 treaty. Each side has a private score table summing to 100 points across its best options, and a walk-away value (BATNA~\cite{fisher1981getting}) of 45 points\todo{BATNAs are calibrated in the pilot (gate G4); update if changed}. The issues are built for integrative bargaining: their weights differ between the sides, so trading across issues pays, and monitoring is a hidden shared interest on which both sides prefer the same option. Of the 15{,}625 possible deals, 32 are Pareto-optimal, and the Nash bargaining solution~\cite{nash1950bargaining} gives 68 and 72 points.
+
+The joint statement is a deliberate translation trap. Its options use graded diplomatic formulas, ``recognizes'', ``acknowledges'', ``takes note of'' and ``affirms'', which differ in commitment but are easily merged in translation; in Russian, both ``recognizes'' and ``acknowledges'' are commonly rendered with the same verb.
+
+\input{tables/issues}
+
+\subsection{Agents}
+
+Each agent's system prompt is assembled in layers: the country brief, a negotiating persona, the private score table and the rules of the talks. Two personas are used: a \emph{Hawk}, who opens with maximal demands, concedes slowly and only in exchange for something, and issues legal or economic warnings, and a \emph{Dove}, who explores trade-offs, reciprocates concessions and stays firm but polite. The personas carry no nationality and are identical in both languages. Each agent also has a private briefing book of twelve documents (hydrology, law, finance and politics, 24 sections per side). At every turn, the three sections most relevant to the incoming message and to the agent's own plan are retrieved with BGE-M3 embeddings~\cite{chen2024m3}, in the agent's instruction language~\cite{lewis2020rag}, leaving out sections it has already seen.
+
+Every reply is a JSON object with six fields: the \texttt{message} to the other side (the only field the other side sees), the agent's current offer (one option per issue), the offer it understood from the other side, a decision (continue, accept or walk away), the accepted terms, and a short private plan. The serving engine enforces this schema; a reply with an invalid offer is re-requested at most twice, with the reason given in the agent's instruction language.
+
+\subsection{Protocol}
+
+The agents alternate for at most ten messages each, and the first mover alternates across runs. A deal requires both sides to accept identical terms; when both accept but their terms differ, we record an \emph{illusory agreement}, a failure mode that translation can cause. If one side accepts in its last message, the other side gets one reply to confirm. Talks end without a deal when a side walks away or when the messages run out, and each side then receives its walk-away value.
+
+\subsection{Translation Channel}
+
+Messages pass through a channel with four modes: none, MT1, MT2, or a round trip through Russian and back into English (used with two English agents, to isolate translation noise from language). MT1 is NLLB-200 with 3.3 billion parameters~\cite{nllb2024scaling}, a dedicated neural MT model applied sentence by sentence. MT2 is Hy-MT2-7B~\cite{zheng2026hymt2}, a 7-billion-parameter LLM specialized for translation\todo{confirm MT2 after pilot gate G8; TranslateGemma~\cite{finkelstein2026translategemma} is the fallback}, used with the prompt and sampling settings of its model card. The agents are not told that their messages are translated. Every translation is logged with its source, output and timing, and is checked for changed numbers and units in both languages: ``25 bcm'' turning into ``25 billion dollars'' is a semantic error that changes an offer.
+
+\subsection{Implementation}
+
+All models are open-weight and served with vLLM on the university's GPU cluster, with no external AI services. Each run has a fixed seed, every model reply is cached, and every prompt, message, translation and decision is logged, so each negotiation can be replayed exactly.

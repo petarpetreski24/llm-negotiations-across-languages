@@ -1,0 +1,89 @@
+% MIPRO 2027 (AIS - Artificial Intelligence Systems). Full paper due Mon 21 Dec 2026, via the MIPRO portal (PDF).
+% Built on the official MIPRO LaTeX template (mipro.hr, author instructions): MIPRO.cls, IEEEtran.cls and
+% IEEEtran.bst are copied unchanged. Rules from the template and the instructions are in README.md:
+% 6 pages including figures and references, A4, no page numbers, abstract of at most 200 words.
+% Compile with pdfLaTeX (Overleaf default) + BibTeX.
+\documentclass{MIPRO}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage[T1]{fontenc}
+\usepackage{flushend}
+\usepackage{multirow}
+\usepackage{multicol}
+\usepackage{array}
+\usepackage{url}
+
+% ---------------------------------------------------------------- drafting helpers (remove before submission)
+% \todo{...} prints red notes; set \showtodosfalse to hide them. paper/check_paper.py lists every one left.
+\newif\ifshowtodos \showtodostrue
+\DeclareRobustCommand{\todo}[1]{\ifshowtodos\textcolor{red}{[TODO: #1]}\fi}% robust: also used in captions
+% A figure file if it exists, otherwise a framed placeholder with what it will show.
+\newcommand{\figureorplaceholder}[3][\columnwidth]{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}%
+  {\fbox{\parbox[c][3.2cm][c]{0.93#1}{\centering\footnotesize\textcolor{red}{Placeholder: #3}}}}}
+% Anonymous version: MIPRO's instructions do not say whether review is blind; the template shows names.
+\newif\ifblind \blindfalse
+
+\graphicspath{{figures/}}
+
+\begin{document}
+
+% Title rule (template): capitalize all words except articles, prepositions and conjunctions;
+% no symbols, special characters, footnotes or math in the title or the abstract.
+\title{Lost in Translation? Native-Language versus Lingua-Franca Negotiation between LLM Agents}
+
+\ifblind
+\author{\IEEEauthorblockN{Anonymous Authors}}
+\else
+\author{
+\IEEEauthorblockN{
+A.B. Firstauthor\IEEEauthorrefmark{1},
+C. Secondauthor\IEEEauthorrefmark{1},
+D.E. Thirdauthor\IEEEauthorrefmark{1},
+F. Fourthauthor\IEEEauthorrefmark{2}
+}
+
+\IEEEauthorblockA{\IEEEauthorrefmark{1} %1st affiliation (TODO: confirm)
+Faculty of Computer Science and Engineering, Ss. Cyril and Methodius University in Skopje, Skopje, North Macedonia}
+
+\IEEEauthorblockA{\IEEEauthorrefmark{2} %2nd affiliation (TODO: fill in, or delete and use mark 1 for all four)
+Name of Institution, City, Country}
+
+corresponding\_author\_email@domain.com
+}
+\fi
+
+\maketitle
+
+% At most 200 words. No references, symbols, special characters, footnotes or math.
+% TODO: reconcile with the abstract submitted to MIPRO on 24 Nov and replace the bracketed results.
+\begin{abstract}
+Large language model agents increasingly negotiate on behalf of people who do not share a language. Two designs are possible: both agents use a lingua franca, usually English, or each agent works in its own language while machine translation carries every message. We compare the two designs in a controlled multi-issue diplomatic negotiation between retrieval-grounded agents with negotiating personas, one representing an English-speaking and one a Russian-speaking side. English and Russian same-language negotiations serve as baselines, and a two-by-two design varies the language of the instructions and the language of the dialogue separately. Mixed pairs communicate either in English or through one of two translation systems, a classic neural model and a specialized language model, and round-trip conditions isolate translation noise. We measure agreement, rounds to agreement, each side's utility, concession patterns and how often agents misread the offer on the table. Every translated message is back-translated, and its errors are classified as semantic, pragmatic or cultural and linked to the turns that follow. \todo{one or two sentences with the main results} \todo{one sentence with the implication}
+\end{abstract}
+
+\renewcommand\IEEEkeywordsname{Keywords}
+\begin{IEEEkeywords}
+\textit{large language models, multi-agent negotiation, machine translation, multilingual agents, back-translation, translation errors}
+\end{IEEEkeywords}
+
+\input{sections/01-introduction}
+\input{sections/02-related-work}
+\input{sections/03-framework}
+\input{sections/04-design}
+\input{sections/05-results}
+\input{sections/06-discussion}
+\input{sections/07-conclusion}
+
+\section*{Acknowledgment}
+
+\todo{The OSC lab's required acknowledgement sentence (ask the lab for the exact wording).} We thank \todo{name} for reviewing the Russian materials and labelling the translated messages.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

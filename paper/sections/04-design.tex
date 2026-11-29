@@ -1,0 +1,31 @@
+% Design and metrics. Budget: ~750 words (0.8 page with Table II).
+\section{Experimental Design}
+\label{sec:design}
+
+\input{tables/conditions}
+
+\subsection{Conditions}
+
+Table~\ref{tab:conditions} lists the conditions. Each agent has an instruction language (its prompt and briefing) and a dialogue language (the language in which it writes its messages). Block~A contains the same-language pairs: English (A1) and Russian (A2) baselines, and the two crossed cells, A3 and A4, which form a two-by-two design of instruction language and dialogue language (RQ1). Block~B pairs an English-home agent with a Russian-home agent: in B1, the Russian-home agent is instructed in Russian but negotiates in English, the lingua-franca design; in B2 and B3, it negotiates in Russian and every message is translated, by MT1 or MT2 (RQ2, RQ4). Every B cell is run twice, with the Russian-home agent playing each country, so that role and language are not confounded. Block~C uses two English agents whose messages make a round trip through Russian, which isolates translation noise from language.
+
+Two persona pairings are crossed with all cells: Dove--Dove (P1) and Hawk--Dove (P2), with Aldoria as the Hawk. With twelve cell variants, two pairings and $N=40$ negotiations per combination, each negotiator model plays 960 negotiations. Two open-weight negotiator models, Qwen3.8-27B~\cite{qwen2026qwen38} and Gemma~4~31B~\cite{gemma2026gemma4}, each play the full grid, 1{,}920 negotiations in total, with the same model on both sides of a negotiation\todo{confirm the negotiators after the pilot gates (Fri 4 Dec)}. Thinking modes are off, and the sampling temperature is 0.7. Before the main runs, a pilot checks reply validity, language compliance, the agreement rate of the English baseline and the translator choice, and the design was then frozen\todo{date and tag of the frozen design}.
+
+\subsection{Negotiation Metrics}
+
+\textbf{Outcomes.} We report the agreement rate (deals with identical terms), illusory agreements and walk-aways; rounds to agreement, treated as time to event; each side's utility, joint utility and distance to the Pareto frontier; the share of the joint utility won by the Russian-home side in Block~B; and \emph{missed deals}, talks that ended without agreement although the offer on the table was worth more to the side that ended them than walking away.
+
+\textbf{Concessions.} From each side's sequence of offers, we compute the utility of its first offer, the slope and total size of its concessions, and the move types of the DANS framework (concession, selfish, fortunate, unfortunate, nice, silent)~\cite{hindriks2011dans}, together with reciprocity between the sides.
+
+\textbf{Comprehension.} Each reply records the offer the agent understood from the other side. Comparing it issue by issue with the offer the other side actually made gives a misreading rate per issue. Agents misread offers even without translation, so we report the translation-attributable misreading: the rate in an MT cell minus the rate in its same-language baselines.
+
+\textbf{Manipulation checks.} Language identification of every message and plan, first-try validity of the replies, message length, and mentions of translation (the agents are not told about it).
+
+\subsection{Translation Error Analysis}
+
+Every translated message in Block~B is back-translated with a third system, TranslateGemma~27B~\cite{finkelstein2026translategemma}, or with NLLB when TranslateGemma was the forward system, so that a system never checks its own output. We compute CometKiwi~\cite{rei2022cometkiwi} quality estimates for the forward translation, chrF~\cite{popovic2015chrf} between the source and its back-translation, and the number-and-unit check. An LLM judge, Gemma~4~31B, then labels error spans in the source, the translation and the back-translation into three categories: \emph{semantic} (numbers, units, options, omissions, negation, names and terms), \emph{pragmatic} (commitment strength, stance, speech act, formality and hedges) and \emph{cultural} (idioms, diplomatic formulas and register), each with a severity and whether it touches the offer. It also rates the tone of the source and of the translation, which measures pragmatic drift. Models built on Gemma~4~31B were close to the best closed models at error-span detection in the WMT26 evaluation, which included English--Russian~\cite{lavie2026wmt26}. A native Russian speaker labels a stratified sample of 150 messages, and we report Cohen's $\kappa$~\cite{cohen1960kappa} between the judge and the human, and between the judge and a second model judge, Qwen3.8-27B. Finally, each error is linked to the next one or two turns: whether the receiver misread the offer, how its next move changed, and whether the talks ended in a missed deal.
+
+The Russian prompt materials were drafted from the English originals with an AI assistant, checked automatically (numbers, terminology, template structure), back-translated with a system not used in the study, and proofread by a native speaker\todo{update after the review}.
+
+\subsection{Statistics}
+
+The negotiation is the unit of analysis. Agreement is modeled with logistic regression on condition, persona pairing and model, with role and first mover as covariates; rounds to agreement with Kaplan--Meier curves and a Cox model; utilities with permutation tests and bootstrap intervals; concessions with a linear mixed model with a random intercept per negotiation; and per-issue misreading with a logistic generalized estimating equation clustered by negotiation. The planned contrasts (A1 versus A2, the Block~A two-by-two, B1 versus B2 and B3, B2 versus B3, C1 and C2 versus A1, and persona by channel) are corrected with the Holm procedure~\cite{holm1979simple}. With $N=40$ per cell and model, a difference of about 30 percentage points in agreement is detectable; pooling the role-swapped B cells lowers this to about 22.

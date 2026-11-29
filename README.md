@@ -42,6 +42,10 @@ python -m negmt.mtcompare logs/pilot --systems hy-mt2-7b translategemma-27b --ou
 
 On FINKI: `sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml` (setup steps in ARCHITECTURE.md §6).
 
+## Paper
+
+LaTeX source for Overleaf in [paper/](paper/README.md), on the official MIPRO template. `python paper/check_paper.py` checks citations, references and the template's rules; `python paper/make_tables.py` regenerates the scenario and conditions tables from the configs.
+
 ## Russian materials
 
 The Russian prompts, personas, briefs and briefing documents mirror the English ones and are checked automatically; a native speaker reviews them through a spreadsheet ([docs/russian-review/](docs/russian-review/README.md)).

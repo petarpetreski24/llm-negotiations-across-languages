@@ -40,3 +40,6 @@ Thumbs.db
 
 # crash dumps from Git-for-Windows tools
 *.stackdump
+
+# Overleaf upload bundle (built from paper/)
+paper-overleaf.zip

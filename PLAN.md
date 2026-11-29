@@ -8,8 +8,8 @@ Draft for team review. Last updated Sat 28 Nov 2026. Paper due **Mon 21 Dec 2026
 
 ## 1. Constraints
 
-- **MIPRO 2027 dates:** the full paper is due 21 Dec 2026. Notification is 1 Feb 2027, camera-ready is 1 Mar 2027, and the conference runs 31 May to 4 Jun 2027 in Opatija.
-- **Format:** 6 pages including figures and references (each extra page costs EUR 50), using the MIPRO LaTeX template, A4, with no page numbers.
+- **MIPRO 2027 dates:** the full paper is due 21 Dec 2026 (confirmed 29 Nov on the official AIS track page; EasyChair's date list says 30 Nov, but its own header says 21 Dec). Notification is 1 Feb 2027, camera-ready is 1 Mar 2027, and the conference runs 31 May to 4 Jun 2027 in Opatija.
+- **Format:** 6 pages including figures and references (each extra page costs EUR 50), using the official MIPRO LaTeX template (`MIPRO.cls` on IEEEtran, in [paper/](paper/README.md)), A4, with no page numbers; abstract at most 200 words with no references, symbols or math; IEEE references with all authors unless there are six or more.
 - **Submission rules:** papers are plagiarism-checked before review. One author must sign the IEEE copyright form, and one must present in person.
 - **Compute:** all models are open-weight and run on FCSE's GPU cluster (OSC lab), with no external AI services *(proposed)*. API cost is $0. Fallbacks if FINKI has no slot: §11.
 - **Abstract commitments** (every one must appear in the paper):

@@ -10,10 +10,12 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 |---|---|---|
 | Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
 | Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
-| Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
+| Author list (4 authors) and affiliations into `paper/main.tex`; Overleaf project from `paper-overleaf.zip` (decided: Overleaf) | **you** | Mon 30 Nov |
+| Paste the abstract submitted to MIPRO on 24 Nov, to reconcile with the draft (200 words max) | **you** | Mon 30 Nov |
+| Ask the OSC lab for its required acknowledgement sentence | **you** | with the FINKI follow-up |
 | Confirm the English roles, personas and briefing books (§4; the prompts are already approved) | **you** | before the pilot, Thu 3 Dec |
 | Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
-| Paper skeleton (everything else that can be done before FINKI is done, 29 Nov) | me | Sun 29 Nov – Wed 2 Dec |
+| ~~Paper skeleton~~ done 29 Nov (`paper/`); next: fill in results after the runs | me | from the main runs |
 | Apply the reviewer's corrections (`python -m negmt.review apply`) | me | when the sheet comes back |
 
 ## 0. Planning (done 25 Nov)
@@ -36,7 +38,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [ ] **(you)** Fallback decision if there is no slot, by Wed 2 Dec 18:00 (PLAN.md §11)
 - [ ] **(you)** Find a Russian reviewer (~10 h); guide in [docs/russian-review/README.md](docs/russian-review/README.md)
 - [x] **(you)** Hugging Face account and token in `.env`; TranslateGemma access granted and CometKiwi licence accepted (both checked with the token, 29 Nov)
-- [ ] **(you)** Author list; Overleaf or local LaTeX
+- [~] **(you)** Author list (4 authors, placeholders in `paper/main.tex`); Overleaf chosen (29 Nov)
 - [ ] Models confirmed by the pilot gates (Fri 4 Dec)
 - [ ] ~~Anthropic account with $20 credits~~ not needed (no external AI services)
 
@@ -177,11 +179,14 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 
 ## 15. Paper (1 – 20 Dec)
 
-- [ ] MIPRO LaTeX template in `paper/` (skeleton while waiting for FINKI)
-- [ ] Intro, related work, method drafted by Wed 9 Dec
+- [x] Format checked (29 Nov): official MIPRO LaTeX template from mipro.hr (`MIPRO.cls` on IEEEtran, A4, 6 pages incl. references, no page numbers, abstract ≤ 200 words, IEEE references, all authors unless ≥ 6). Full-paper deadline confirmed on the official AIS page: **21 Dec 2026** (EasyChair's date list says 30 Nov, its header 21 Dec)
+- [x] Skeleton in [paper/](paper/README.md) (29 Nov): template files unchanged, `main.tex` with 4-author block, one file per section, Table I and II generated from the configs (`make_tables.py`), Fig. 1 drawn by script (`make_architecture.py`), `check_paper.py` (citations, references, abstract rules, budget, TODOs) and tests; Overleaf zip
+- [x] Related work researched (29 Nov): 40 checked references; closest prior work: interaction-language effects in LLM negotiation (EN–KO, EN–Indic, EN/DE/IT), MT between agents in Welfare Diplomacy, English-forced inter-agent communication. None combines native-language agents through MT with a lingua-franca baseline, separate instruction/dialogue language and an error taxonomy linked to outcomes
+- [x] Drafted (29 Nov): abstract (164 words, results pending), introduction, related work, framework, design and metrics, limitations
+- [ ] Intro, related work, method finalised by Wed 9 Dec (models, MT2 and BATNAs after the pilot)
 - [ ] Results and discussion 14–17 Dec; full draft Thu 17 Dec
-- [ ] Method section states how the Russian materials were produced (drafted with an AI assistant, checked automatically and by back-translation, proofread by a native speaker)
-- [ ] OSC lab acknowledgement sentence included
+- [x] Method section states how the Russian materials were produced (drafted 29 Nov; update after the review)
+- [ ] OSC lab acknowledgement sentence included (placeholder in `main.tex`)
 - [ ] Internal review, trim to 6 pages, template check (18–19 Dec)
 - [ ] **(you)** Submit via MIPRO portal, Sun 20 Dec
 - [ ] Make repo public, tag release

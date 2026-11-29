@@ -163,7 +163,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] Back-translation and CometKiwi code (`negmt.backtranslate`, `negmt.qe`); BERTScore dropped (chrF + CometKiwi + the judge are enough)
 - [x] Phase-2 job script `infra/slurm/analysis.sbatch` (2 GPUs): tables, back-translation, CometKiwi, judge, reviewer sheet, second judge, agreement, final report. Not run yet
 - [ ] Run it on the main logs
-- [x] LLM judge code (`python -m negmt.judge`): guidelines `configs/judge/guidelines.md` with the stand-in errors as examples, schema output, offer extraction, reviewer sheet export/import, Cohen's kappa. Laptop trial with the 4B stand-in found the "30 bcm" → «30 миллиардов метров» unit error
+- [x] LLM judge code (`python -m negmt.judge`): guidelines `configs/judge/guidelines.md` with the stand-in errors as examples, schema output, offer extraction, reviewer sheet export/import, Cohen's kappa. Laptop trial with the 4B stand-in (2 messages, 5 min, 12 spans, all parsed): real catches ("30 bcm" → «30 миллиардов метров», Aldoria → «Ольдория», "release" → «освобождение») next to false alarms (it flagged the correct «Вескария»), so the agreement check against the reviewer matters
 - [ ] Run the judge (Gemma 4 31B) on the main logs
 - [ ] Optional: offer extraction from every message (sender consistency), 2–5 GPU-hours
 - [ ] **(you)** Reviewer labels 150 messages (9–14 Dec); second judge (Qwen3.8-27B); Cohen's κ

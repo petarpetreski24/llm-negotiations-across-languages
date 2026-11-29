@@ -237,7 +237,7 @@ Every adapter implements `translate(text, src, tgt) -> TranslationResult{text, s
   - runs behind `infra/mt_service.py`, a small web service on the GPU;
   - translates sentence by sentence (a rule-based splitter: after . ! ? … followed by a capital letter, digit or quote), in one batch per message, using language codes `eng_Latn` / `rus_Cyrl`;
   - the same service runs nllb-200-distilled-600M on the laptop CPU (*measured* 5–8 s per message alone, 30 s next to the chat model) and nllb-200-3.3B on a FINKI GPU.
-- **Hy-MT2-7B:** served by vLLM and called through the chat API with the prompt format from its model card. It translates one whole message, with no extra context.
+- **Hy-MT2-7B:** served by vLLM and called through the chat API with its model card's "Default Translation" prompt (one user message, no system prompt; `prompt_style: hy-mt2`). It translates one whole message, with no extra context. The card says to build vLLM from source for it; checked in the FINKI setup test, with TranslateGemma as the ready fallback.
 - **TranslateGemma 27B** (back-translation; MT2 if Hy-MT2 fails G8), `translation/translategemma.py`: its chat template takes one user message whose content is a single entry `{type: text, source_lang_code, target_lang_code, text}`. Default mode `rendered`: the client renders that with the checkpoint's own chat template (`TRANSLATEGEMMA_PATH`) and sends it to `/v1/completions`, so nothing depends on vLLM passing the extra keys through. Mode `parts` sends the structured content to the chat API instead (used when no tokenizer is on disk). Greedy decoding.
 - **Number-and-unit check** (`textcheck.compare_quantities`, on every translated message): each number is read with its unit (volume, money, percent, years) in both languages: digits, words («двадцать три», "five hundred"), compound adjectives ("5-year" = «пятилетний»), the Russian decimal comma and thousands space. Calendar years carry no unit. Mismatches are logged as `numbers_missing` / `numbers_extra` and are candidate semantic errors. In the laptop smoke run it flagged 17 of 48 translated messages, all real errors ("25 bcm" → «25 миллиардов долларов»; bcm → barrels, centimetres, "billion metres"; 500 → 50 million). The first, digits-only version raised 11 false alarms out of 12 flags and missed every unit error.
 
@@ -257,7 +257,7 @@ Retry messages are worded in the agent's instruction language: the agent rejects
 |---|---|---|
 | `qwen3.8-27b` | vLLM :8000, `Qwen/Qwen3.8-27B-FP8` | thinking off (`enable_thinking: false`), model card's non-thinking sampling (top_p 0.8, top_k 20, presence penalty 1.5), temperature 0.7, a fixed seed per run, JSON schema output |
 | `gemma-4-31b` | vLLM :8001, `RedHatAI/gemma-4-31B-it-FP8-dynamic` | thinking off, temperature 0.7, seed, JSON schema output |
-| `hy-mt2-7b` | vLLM :8002, `tencent/Hy-MT2-7B` | Hunyuan-MT prompt and sampling (top_k 20, top_p 0.6, repetition penalty 1.05, temperature 0.7), to confirm for Hy-MT2 |
+| `hy-mt2-7b` | vLLM :8002, `tencent/Hy-MT2-7B` | Hy-MT2 card prompt and sampling (top_k 20, top_p 0.6, repetition penalty 1.05, temperature 0.7), checked 29 Nov |
 | `nllb-200-3.3b` | NLLB service :8003, `facebook/nllb-200-3.3B` | beam search (4), sentence by sentence, fp16 |
 | `translategemma-27b` | vLLM :8004, `google/translategemma-27b-it` (gated) | model card's structured prompt rendered with its own template, greedy decoding |
 | `local-small` | llama.cpp `llama-server` :8080 (laptop, official CPU build b12831) | development stand-in: Qwen3-4B-Instruct-2507 Q4_K_M (GGUF, CPU), JSON schema through a grammar (`schema_style: json_object`) |
@@ -279,10 +279,13 @@ Every experiment names its models; `python -m negmt.runner <experiment> --check`
 
 ## 13. Analysis pipeline
 
-Commands (done and tested 29 Nov, except the judge):
+Commands (done 29 Nov; tested with fakes and the laptop stand-ins). Phase 2 runs them all in one job: `sbatch infra/slurm/analysis.sbatch logs/main`.
 - `python -m negmt.analysis <log folders> --out <dir> [--labels labels.csv]`: four tables (runs, offers, readings, messages), descriptives per cell, the planned contrasts with Holm correction, translation-attributable misreading per issue, the RU-home advantage, error-to-outcome links, models (logit, Cox, mixed model for concessions, GEE for comprehension; reported as "not estimable" instead of failing on small data) and four figures (PDF + PNG).
 - `python -m negmt.backtranslate <messages.csv> --out <file>`: back-translates every MT message with TranslateGemma, or with NLLB-3.3B when TranslateGemma was the forward system; chrF and the number-and-unit check against the source; optional CometKiwi; resumable.
 - `python -m negmt.mtcompare <pilot logs> --systems hy-mt2-7b translategemma-27b`: gate G8 (number errors, CometKiwi, the statement formulas in `configs/mt_probe.yaml`) and its verdict.
+- `python -m negmt.judge label <backtranslation.csv> --model gemma-4-31b --out <dir>`: the error judge. Guidelines in `configs/judge/guidelines.md` (the categories and types of PLAN.md §10, severities, tone scales; examples from the stand-in errors); the scenario's options in both languages; JSON schema output (§8.3), greedy; category forced to agree with the type; unparseable replies kept and marked. Writes one row per error span (`labels-*.csv`, which `--labels` of the analysis reads) and one per message (`messages_judged-*.csv`: worst severity per category, tone and tone drift).
+- `python -m negmt.judge offers <logs> --model gemma-4-31b`: optional offer extraction from each message and from its translation (sender consistency vs translation change).
+- `python -m negmt.judge sample | import | agree`: the reviewer's 150-message stratified spreadsheet (judge's labels hidden; drop-down severities per category), importing it back, and Cohen's kappa between any two label tables (judge vs reviewer, judge vs second judge).
 
 0. **Quick check** (done): `python -m negmt.summary <log folder>` prints, per run and in total, everything the pilot gates need (PLAN.md §14): reply validity, language compliance, outcome rates, missed deals, misreads per issue, number/unit errors, tokens per reply and minutes per run.
 1. **Outcome metrics:**

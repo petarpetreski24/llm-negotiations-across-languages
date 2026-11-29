@@ -13,7 +13,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 | Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
 | Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
 | Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
-| While waiting: judge script, Hy-MT2 prompt check on the laptop, paper skeleton (analysis code, G8 comparison and TranslateGemma client done 29 Nov) | me | Sun 29 Nov – Wed 2 Dec |
+| While waiting: Hy-MT2 GGUF check on the laptop (needs you to start a second `llama-server`, infra/local/README.md), paper skeleton. Done 29 Nov: analysis code, G8 comparison, TranslateGemma client, judge, phase-2 job | me | Sun 29 Nov – Wed 2 Dec |
 
 ## 0. Planning (done 25 Nov)
 
@@ -92,13 +92,13 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 
 - [x] `translation/identity.py`, `roundtrip.py` (done in step 2)
 - [x] `translation/nllb.py` + `infra/mt_service.py`: HTTP service, sentence splitting, language codes, retries, `/health` reporting the model; same service on the laptop (600M) and FINKI (3.3B)
-- [x] `translation/openai_mt.py`: any OpenAI-compatible model as translator, Hunyuan-MT prompt format (to confirm for Hy-MT2)
+- [x] `translation/openai_mt.py`: any OpenAI-compatible model as translator; Hy-MT2's own "Default Translation" prompt from its model card (checked 29 Nov; it differs from the older Hunyuan-MT prompt we had)
 - [x] Number-and-unit check on every translated message (`numbers_missing`, `numbers_extra`): number + unit (volume, money, percent, years) in both languages, digits, words and compound adjectives. On the smoke logs: 17 of 48 translations flagged, all real errors; the first digits-only version had 11 false alarms out of 12 and missed every unit error
 - [x] NLLB tested on laptop CPU: 5–8 s per message alone, ~30 s next to the chat model. The trap appeared at once: "acknowledge … historical use" and "recognize … historical rights" both became «признать»; "release" became «освобождение» instead of «попуск»
 - [x] TranslateGemma 27B client (`translation/translategemma.py`): prompt rendered with the checkpoint's own chat template and sent as a completion (or structured content through the chat API); also usable as MT2
 - [x] Back-translation command (`python -m negmt.backtranslate`): never the forward system, chrF + number check, optional CometKiwi (`qe.py`), resumable. Laptop trial: brings back the name errors ("Aldour", "Odlori")
 - [x] Translator comparison for gate G8 (`python -m negmt.mtcompare`): sampled A1/A2 messages in both directions, number errors, CometKiwi, statement-formula probe (`configs/mt_probe.yaml`), verdict. Laptop trial (stand-ins): both NLLB-600M and the 4B chat model turned "acknowledges" (formula 1) into «признаёт» (formula 0)
-- [ ] Check Hy-MT2's prompt format on the laptop with Tencent's GGUF build (`infra/models-laptop.txt`)
+- [ ] Run Hy-MT2 itself on the laptop: 7B Q4_K_M GGUF downloaded 29 Nov; **you** start a second `llama-server` on port 8081 (command in infra/local/README.md), then I run `python -m negmt.mtcompare logs/smoke-local --systems hy-mt2-7b-gguf nllb-200-600m`. The card says its GGUFs need an unmerged llama.cpp kernel, so it may not load; then it is checked on FINKI
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
 
@@ -161,8 +161,10 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] Quick summary (`negmt.summary`): validity, language, outcome rates, missed deals, misreads per issue, number/unit errors, tokens, minutes
 - [x] Analysis code (`python -m negmt.analysis`, 29 Nov): outcome metrics, missed deals, lose-lose, concessions and DANS moves, reciprocity, comprehension per issue minus the same-language baseline, RU-home advantage, planned contrasts with Holm, regression models, four figures; tested on the smoke logs and fake negotiations
 - [x] Back-translation and CometKiwi code (`negmt.backtranslate`, `negmt.qe`); BERTScore dropped (chrF + CometKiwi + the judge are enough)
-- [ ] Run back-translation and CometKiwi on the main logs (phase 2 job: TranslateGemma + judge)
-- [ ] LLM judge (Gemma 4 31B), with the stand-in errors as examples in its guidelines
+- [x] Phase-2 job script `infra/slurm/analysis.sbatch` (2 GPUs): tables, back-translation, CometKiwi, judge, reviewer sheet, second judge, agreement, final report. Not run yet
+- [ ] Run it on the main logs
+- [x] LLM judge code (`python -m negmt.judge`): guidelines `configs/judge/guidelines.md` with the stand-in errors as examples, schema output, offer extraction, reviewer sheet export/import, Cohen's kappa. Laptop trial with the 4B stand-in found the "30 bcm" → «30 миллиардов метров» unit error
+- [ ] Run the judge (Gemma 4 31B) on the main logs
 - [ ] Optional: offer extraction from every message (sender consistency), 2–5 GPU-hours
 - [ ] **(you)** Reviewer labels 150 messages (9–14 Dec); second judge (Qwen3.8-27B); Cohen's κ
 - [ ] Error→outcome linking: code done (number flags and any label file; missed deals after a misread); run it on the judge's labels

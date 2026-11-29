@@ -1,9 +1,14 @@
 """LLM-based translation through any OpenAI-compatible server.
 
-Used for MT2 (Hy-MT2-7B on FINKI) and, for local smoke runs, any small chat model as a
-stand-in. The prompt follows the Hunyuan-MT model-card format for non-Chinese pairs
-("Translate the following segment into <language>, without additional explanation.");
-whether Hy-MT2 keeps exactly this format is checked in the pilot.
+Used for MT2 (Hy-MT2-7B on FINKI) and, for local smoke runs, any small chat model as a stand-in.
+The prompt is one user message with no system prompt, as the model cards specify:
+
+- "hy-mt2" (default): Hy-MT2's "Default Translation" template, English version (model card,
+  checked 29 Nov 2026). The card shows part of it in bold; the bold is markdown emphasis, not
+  prompt text, so the asterisks are left out (its own code example has none).
+- "hunyuan-mt": the older Hunyuan-MT / Hy-MT1.5 template, kept for comparison.
+
+Language names are written out in English, as the card asks for English-language prompts.
 The translation prompt is separate from the agents' prompts: agents never see it.
 """
 
@@ -15,7 +20,12 @@ from negmt.llm.openai_compat import OpenAICompatClient
 from negmt.translation.base import TranslationResult
 
 LANGUAGE_NAMES = {"en": "English", "ru": "Russian"}
-PROMPT = "Translate the following segment into {language}, without additional explanation.\n\n{text}"
+PROMPTS = {
+    "hy-mt2": ("Translate the following text into {language}. Note that you should only output the translated "
+               "result without any additional explanation:\n\n{text}"),
+    "hunyuan-mt": "Translate the following segment into {language}, without additional explanation.\n\n{text}",
+}
+PROMPT = PROMPTS["hy-mt2"]
 _QUOTES = re.compile(r'^\s*(["«“])(.*)(["»”])\s*$', re.S)
 
 
@@ -27,13 +37,17 @@ def clean_output(text: str) -> str:
 
 
 class OpenAIMTTranslator:
-    def __init__(self, client: OpenAICompatClient, name: str, temperature: float | None = None):
+    def __init__(self, client: OpenAICompatClient, name: str, temperature: float | None = None,
+                 prompt_style: str = "hy-mt2"):
+        if prompt_style not in PROMPTS:
+            raise ValueError(f"unknown prompt_style {prompt_style!r}; one of {sorted(PROMPTS)}")
         self.client = client
         self.name = name
         self.temperature = temperature
+        self.prompt = PROMPTS[prompt_style]
 
     def translate(self, text: str, src: str, tgt: str) -> TranslationResult:
-        prompt = PROMPT.format(language=LANGUAGE_NAMES[tgt], text=text)
+        prompt = self.prompt.format(language=LANGUAGE_NAMES[tgt], text=text)
         out, usage, ms = self.client.chat([{"role": "user", "content": prompt}], temperature=self.temperature)
         return TranslationResult(text=clean_output(out), system=self.name, ms=ms,
                                  meta={"model": self.client.served_name, "tokens": usage})

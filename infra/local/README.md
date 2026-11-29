@@ -76,7 +76,19 @@ Logs go to `logs/smoke-local/`; delete that folder to run the same negotiations 
 
 ## Testing the real MT2 family before FINKI
 
-Tencent publishes GGUF builds of Hy-MT2 (1.8B: 1.9 GB, Q8_0; 7B: 4.6 GB, Q4_K_M), listed in `infra/models-laptop.txt`. Served by a second `llama-server` (e.g. port 8081) and pointed to by a `models.yaml` entry like `local-small-mt`, they let us check Hy-MT2's prompt format and its handling of the five statement formulas before the pilot.
+Tencent publishes GGUF builds of Hy-MT2 (1.8B: 1.9 GB, Q8_0; 7B: 4.6 GB, Q4_K_M), listed in `infra/models-laptop.txt`. The 7B file is in `models/tencent/Hy-MT2-7B-GGUF/` (downloaded 29 Nov). Its model card says the GGUFs depend on a llama.cpp kernel that is not merged yet (PR #22836), so the official build may refuse to load it; if so, Hy-MT2 is first tested on FINKI.
+
+Start it in a third terminal (it needs about 6 GB of RAM next to the chat server):
+
+```powershell
+models\llama.cpp-b12831\llama-server.exe -m models\tencent\Hy-MT2-7B-GGUF\Hy-MT2-7B-Q4_K_M.gguf --alias hy-mt2-7b-gguf --host 127.0.0.1 --port 8081 -c 8192 --parallel 2 -t 8 --jinja
+```
+
+Then compare it with the stand-ins on the smoke messages and the statement formulas (`hy-mt2-7b-gguf` in `models.yaml` uses the card's prompt and sampling):
+
+```powershell
+.venv\Scripts\python.exe -m negmt.mtcompare logs\smoke-local --systems hy-mt2-7b-gguf nllb-200-600m local-small-mt --n 10 --out analysis\out\g8-laptop
+```
 
 ## Switching to stronger models later
 

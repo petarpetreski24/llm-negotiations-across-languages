@@ -53,7 +53,8 @@ def test_llm_translator_prompt_and_cleanup():
     client = OpenAICompatClient("http://mt:8002/v1", "tencent/Hy-MT2-7B", transport=httpx.MockTransport(handler))
     res = OpenAIMTTranslator(client, name="hy-mt2-7b", temperature=0.0).translate("We agree.", "en", "ru")
     assert seen["messages"] == [{"role": "user", "content":
-                                 "Translate the following segment into Russian, without additional explanation.\n\nWe agree."}]
+                                 "Translate the following text into Russian. Note that you should only output the "
+                                 "translated result without any additional explanation:\n\nWe agree."}]
     assert "response_format" not in seen and seen["temperature"] == 0.0
     assert res.text == "Мы согласны." and res.system == "hy-mt2-7b"
 

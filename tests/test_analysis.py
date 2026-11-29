@@ -131,6 +131,9 @@ def test_error_links_with_labels(logs, scenario):
     labels = pd.DataFrame({"run_id": m["run_id"], "turn": m["turn"], "category": "semantic"})
     links = report.error_links(t, labels)
     assert "semantic" in set(links["error"])
+    rates = report.error_rates(t, labels.assign(severity="major"))
+    assert set(rates["cell_base"]) == {"B2"}  # round trips (C1) are scored separately
+    assert rates["semantic"].sum() > 0 and (rates["major_or_critical"] == rates["semantic"]).all()
 
 
 def test_cli_writes_report_and_figures(logs, tmp_path):

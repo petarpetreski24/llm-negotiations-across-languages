@@ -121,6 +121,30 @@ def ru_home_advantage(t: Tables) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def error_rates(t: Tables, labels: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Share of translated messages with at least one error, per cell, system and direction: the automatic
+    number-and-unit flag, and each category / severity in `labels` (the judge's or the reviewer's spans)."""
+    m = t.messages[t.messages["mode"] == "mt"].copy() if not t.messages.empty else t.messages
+    if m.empty:
+        return pd.DataFrame()
+    m["direction"] = m["src"] + "->" + m["tgt"]
+    cols = {"number_or_unit_flag": m["number_flag"].astype(bool)}
+    if labels is not None and not labels.empty:
+        keys = lambda df: set(zip(df["run_id"], df["turn"].astype(int)))  # noqa: E731
+        msg_keys = list(zip(m["run_id"], m["turn"].astype(int)))
+        for cat, g in labels.groupby("category"):
+            k = keys(g)
+            cols[cat] = pd.Series([x in k for x in msg_keys], index=m.index)
+        if "severity" in labels:
+            k = keys(labels[labels["severity"].isin(["major", "critical"])])
+            cols["major_or_critical"] = pd.Series([x in k for x in msg_keys], index=m.index)
+    for name, col in cols.items():
+        m[name] = col
+    out = m.groupby(["model", "cell_base", "system", "direction"])[list(cols)].mean().reset_index()
+    out.insert(4, "messages", m.groupby(["model", "cell_base", "system", "direction"]).size().values)
+    return out
+
+
 def error_links(t: Tables, labels: pd.DataFrame | None = None) -> pd.DataFrame:
     """Do readings after an erroneous translation go wrong more often? (event analysis, PLAN.md §10.5)
 
@@ -209,10 +233,11 @@ def write(t: Tables, out_dir: str | Path, labels: pd.DataFrame | None = None, fi
     t.save(out / "tables")
     desc, con = descriptives(t), contrasts(t)
     attr, adv, links = translation_attributable(t), ru_home_advantage(t), error_links(t, labels)
+    rates = error_rates(t, labels)
     conc, recip = concessions(t.offers), reciprocity(t.offers)
     fits = models(t)
     for name, df in [("descriptives", desc), ("contrasts", con), ("translation_attributable", attr),
-                     ("ru_home_advantage", adv), ("error_links", links), ("concessions", conc),
+                     ("ru_home_advantage", adv), ("error_links", links), ("error_rates", rates), ("concessions", conc),
                      ("reciprocity", recip)]:
         df.to_csv(out / f"{name}.csv", index=False, encoding="utf-8")
 
@@ -235,6 +260,8 @@ def write(t: Tables, out_dir: str | Path, labels: pd.DataFrame | None = None, fi
               md_table(attr, ["scope", "cell", "baseline", "issue", "rate", "baseline_rate", "diff", "lo", "hi", "p"]),
               "\n## RU-home side's advantage (B cells; utility difference, all runs)\n",
               md_table(adv),
+              "\n## Translation errors per system and direction (share of messages)\n",
+              md_table(rates),
               "\n## Errors and what follows them (readings after a translated message)\n",
               md_table(links),
               "\n## Concession moves (DANS), share per cell\n",

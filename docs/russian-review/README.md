@@ -100,3 +100,10 @@ python -m negmt.review apply returned.xlsx # writes the reviewer's corrections i
 ```
 
 `backtranslate` re-runs the machine back-translation; it needs PyTorch (CPU) and the `localmt` extra and downloads the Opus-MT model (~300 MB) once. Translator's notes for the reviewer live in [notes.yaml](notes.yaml).
+
+Task 2's sheet is made after the main runs by the phase-2 job (`python -m negmt.judge sample`): 150 messages stratified by translation system, direction and whether the AI judge found an error, with the judge's labels hidden and a drop-down (none / minor / major / critical) for each of the three categories. Import and compare:
+
+```bash
+python -m negmt.judge import returned.xlsx --out analysis/out/main/judge/human.csv
+python -m negmt.judge agree analysis/out/main/judge/messages_judged-gemma-4-31b.csv analysis/out/main/judge/human.csv
+```

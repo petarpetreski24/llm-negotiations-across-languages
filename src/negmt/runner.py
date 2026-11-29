@@ -196,7 +196,8 @@ def _clients_from_config(models_cfg: Mapping[str, Any]) -> tuple[LLMFactory, Tra
         if kind == "nllb_service":
             return NLLBServiceTranslator(_setting(cfg, "base_url"), name=name)
         if kind == "openai_mt":
-            return OpenAIMTTranslator(openai_client(name, cfg), name=name, temperature=cfg.get("temperature"))
+            return OpenAIMTTranslator(openai_client(name, cfg), name=name, temperature=cfg.get("temperature"),
+                                      prompt_style=cfg.get("prompt_style", "hy-mt2"))
         if kind == "translategemma":
             return translategemma_translator(name, cfg)
         raise NotImplementedError(f"translator {name}: unknown kind {kind}")

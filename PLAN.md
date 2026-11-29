@@ -95,7 +95,7 @@ Personas carry no nationality and are identical in both languages.
 The channel has four modes: `none`, `MT1`, `MT2` and `roundtrip(MT)`. Every translation is logged with its source, output, system, timing and the number-and-unit check (§10).
 
 - **MT1: NLLB-200 3.3B** *(proposed)*. Classic open translation model (Meta, 2022), applied sentence by sentence through a small HTTP service.
-- **MT2: Hy-MT2-7B** *(proposed)*. LLM-based translation model (Tencent, May 2026, Apache 2.0). Tencent's earlier system won the WMT25 English→Russian constrained track. Prompted with the Hunyuan-MT format ("Translate the following segment into Russian, without additional explanation."), to be confirmed for Hy-MT2.
+- **MT2: Hy-MT2-7B** *(proposed)*. LLM-based translation model (Tencent, May 2026, Apache 2.0). Tencent's earlier system won the WMT25 English→Russian constrained track. Prompted with the "Default Translation" template from its model card (checked 29 Nov): "Translate the following text into Russian. Note that you should only output the translated result without any additional explanation:", a blank line, then the message; no system prompt; card sampling (temperature 0.7, top_p 0.6, top_k 20, repetition penalty 1.05).
 
 The pair contrasts classic MT with LLM translation, and a weaker system with a stronger one. Both are open and reproducible. The pilot compares Hy-MT2-7B, TranslateGemma 27B and NLLB on 200 sentences before MT2 is fixed (gate G8), because Tencent's quality claims are self-reported. The Hy-MT2 prompt format can be checked on the laptop before then: Tencent publishes GGUF builds of Hy-MT2-1.8B (1.9 GB) and Hy-MT2-7B (4.6 GB).
 
@@ -256,6 +256,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - **Utility:** permutation tests and bootstrap intervals with effect sizes.
 - **Concessions:** mixed model, offer utility ~ round x condition + (1|run).
 - **Comprehension:** logistic GEE on issue readings, misread ~ condition + issue, exchangeable correlation within runs (more robust than a mixed logistic model at these sizes); translation-attributable misreading with a bootstrap over whole runs.
+- **Hy-MT2 serving (model card, 29 Nov):** the 7B card tells users to build vLLM from source and needs transformers ≥ 5.6 with remote code; its GGUF builds depend on a llama.cpp kernel that is not merged yet (PR #22836). If the FINKI vLLM image cannot load it on the first day, TranslateGemma becomes MT2 at once (the client is ready) and G8 compares TranslateGemma with NLLB only.
 - **Code:** `python -m negmt.analysis <logs> --out <dir>` produces every number above (tables, contrasts with Holm correction, models, figures); tested on the smoke logs and on fake negotiations with known outcomes.
 - **Holm correction** across the planned contrasts:
   - A1 vs A2
@@ -347,7 +348,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | The pinned vLLM version cannot load Qwen3.8 or Gemma 4 | Check in the first test job; pick the container version that lists both architectures |
 | Open models weak in Russian | Pilot gates G1, G2, G6; reviewer spot checks; swap negotiators |
 | Agents leave deals on the table (missed deals) | Gate G5; reported as an outcome, compared across conditions |
-| Hy-MT2 weaker than claimed | Translator comparison (G8); TranslateGemma as backup |
+| Hy-MT2 weaker than claimed, or not loadable by the FINKI vLLM image | Translator comparison (G8); TranslateGemma as MT2 (client ready, `kind: translategemma`) |
 | TranslateGemma access not approved in time | Request now; Gemma 4 31B back-translates instead |
 | Judge unreliable | Reviewer's 150 labels plus a second judge; message-level categories instead of exact spans |
 | Agreement rate at ceiling or floor | BATNA calibration (G4) |
@@ -372,7 +373,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 **Not yet verified:**
 - The Russian quality of Qwen3.8-27B, Gemma 4 and TranslateGemma (their cards don't name Russian), and whether FP8 changes it.
-- Hy-MT2's quality claims (self-reported) and its prompt format.
+- Hy-MT2's quality claims (self-reported). Its prompt now follows the card; whether vLLM's released image loads it (the card says to build vLLM from source).
 - How TranslateGemma's special prompt format works through vLLM's chat API. The client renders the prompt with the checkpoint's own chat template and sends it as a plain completion, so this no longer blocks anything.
 - Which vLLM version loads both negotiator architectures; prefix caching for hybrid (linear-attention) models.
 - FINKI job limits, internet access, download speed and quotas.

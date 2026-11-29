@@ -64,21 +64,31 @@ translators:
     served_name: hy-mt2-7b
     base_url_env: MT2_BASE_URL
     base_url: http://localhost:8002/v1
-    sampling: {top_k: 20, top_p: 0.6, repetition_penalty: 1.05}   # Hunyuan-MT card; check for Hy-MT2
+    sampling: {top_k: 20, top_p: 0.6, repetition_penalty: 1.05}   # Hy-MT2 card (7B), checked 29 Nov
     temperature: 0.7
-    max_tokens: 512
+    max_tokens: 1024                             # card allows 4096; our messages are ~150 words
+    prompt_style: hy-mt2                         # the card's "Default Translation" template (translation/openai_mt.py)
   # ---- development stand-ins ----
   nllb-200-600m:                                 # MT1 stand-in: same service, distilled model on the laptop CPU
     kind: nllb_service
     base_url_env: NLLB_BASE_URL
     base_url: http://localhost:8003
-  local-small-mt:                                # MT2 stand-in: the local chat model with the Hy-MT prompt
+  local-small-mt:                                # MT2 stand-in: the local chat model with the Hy-MT2 prompt
     kind: openai_mt
     served_name: local-small
     base_url_env: LOCAL_LLM_BASE_URL
     base_url: http://localhost:8080/v1
     temperature: 0.0
     max_tokens: 400
+    timeout: 900
+  hy-mt2-7b-gguf:                                # laptop check of Hy-MT2 itself: Tencent's Q4_K_M GGUF on a second llama-server
+    kind: openai_mt
+    served_name: hy-mt2-7b-gguf
+    base_url_env: LOCAL_MT2_BASE_URL
+    base_url: http://localhost:8081/v1
+    sampling: {top_k: 20, top_p: 0.6, repetition_penalty: 1.05}
+    temperature: 0.7
+    max_tokens: 1024
     timeout: 900
   translategemma-27b:                            # back-translation for the error analysis; MT2 if Hy-MT2 fails G8
     kind: translategemma

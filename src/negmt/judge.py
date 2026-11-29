@@ -115,9 +115,11 @@ def offer_prompt(text: str, lang: str, context: str) -> tuple[str, str]:
 
 
 def _call_json(client, system: str, user: str, schema: dict, retries: int = 2) -> tuple[Optional[dict], str]:
+    """Greedy first; a greedy retry would repeat the same reply, so retries sample (temperature 0.3, new seed)."""
     raw = ""
-    for _ in range(retries + 1):
-        resp = client.generate(system, [{"role": "user", "content": user}], schema, temperature=0.0, seed=0)
+    for attempt in range(retries + 1):
+        resp = client.generate(system, [{"role": "user", "content": user}], schema,
+                               temperature=0.0 if attempt == 0 else 0.3, seed=attempt)
         raw = resp.text
         try:
             return json.loads(raw), raw
@@ -282,8 +284,11 @@ def stratified_sample(judged: pd.DataFrame, n: int, seed: int = 150) -> pd.DataF
     groups = j.groupby(["forward_system", "src", "flagged"], dropna=False)
     sizes = groups.size()
     alloc = (sizes / sizes.sum() * n).round().astype(int).clip(lower=3).clip(upper=sizes)
-    while alloc.sum() > n:
+    while alloc.sum() > n:  # rounding and the minimum of 3 can overshoot ...
         alloc[alloc.idxmax()] -= 1
+    while alloc.sum() < min(n, int(sizes.sum())):  # ... or undershoot: top up the strata with room left
+        room = sizes - alloc
+        alloc[room.idxmax()] += 1
     parts = [g.sample(int(alloc[k]), random_state=seed) for k, g in groups if alloc[k] > 0]
     return pd.concat(parts).sample(frac=1, random_state=seed).reset_index(drop=True)
 

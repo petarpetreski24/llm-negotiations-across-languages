@@ -31,14 +31,24 @@ def request_messages(text: str, src: str, tgt: str) -> list[dict]:
     return [{"role": "user", "content": [{"type": "text", "source_lang_code": src, "target_lang_code": tgt, "text": text}]}]
 
 
+def strip_bos(text: str, bos: str | None) -> str:
+    """The template starts with <bos>, and the server's tokenizer adds one too: keep only the server's."""
+    return text[len(bos):] if bos and text.startswith(bos) else text
+
+
 def tokenizer_renderer(path: str) -> Renderer:
-    """Render requests with the checkpoint's own chat template (needs the `localmt` extra and the tokenizer files)."""
+    """Render requests with the checkpoint's own chat template (needs the `localmt` extra and the tokenizer files).
+
+    Checked 29 Nov with the real tokenizer files: the template turns the request into Google's
+    instruction ("You are a professional English (en) to Russian (ru) translator. ... Please
+    translate the following English text into Russian:") followed by the text.
+    """
     from transformers import AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(path)
 
     def render(messages: list[dict]) -> str:
-        return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        return strip_bos(tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True), tok.bos_token)
 
     return render
 

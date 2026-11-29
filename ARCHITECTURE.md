@@ -24,8 +24,8 @@ We are building a **research pipeline**, not an app. A Python program (the *runn
 | 8 | **Protocol** (`protocol.py`) | Turn order, accept/confirm rules, end of the talks | done |
 | 9 | **Orchestrator** (`orchestrator.py`) | Plays one negotiation end to end and scores it | done |
 | 10 | **Runner** (`runner.py`), **cache** (`cache.py`) | Runs the whole grid in parallel (several negotiators per experiment), resumes after crashes, prints progress, records which checkpoint answered, stores every model reply | done |
-| 11 | **Analysis** (`analysis/`, `backtranslate.py`, `mtcompare.py`, `qe.py`) | Outcome metrics; back-translation, quality scores, LLM judge, human check; statistics and figures | summary, analysis tables/statistics/figures, back-translation and the G8 comparison done 29 Nov (tested with fakes and laptop stand-ins); judge to do |
-| 12 | **Infrastructure** (`infra/`) | NLLB service, laptop stack (`infra/local/`), SLURM job script (4- or 2-GPU layout), download manifests and script, SSH tunnel | laptop stack done and used 28 Nov; FINKI scripts written, untested |
+| 11 | **Analysis** (`analysis/`, `backtranslate.py`, `mtcompare.py`, `qe.py`) | Outcome metrics; back-translation, quality scores, LLM judge, human check; statistics and figures | all done 29 Nov (summary, analysis, back-translation, G8 comparison, judge, CometKiwi); tested with fakes and the laptop stand-ins, not yet on real logs |
+| 12 | **Infrastructure** (`infra/`) | NLLB service, laptop stack (`infra/local/`), SLURM job scripts (negotiations on 4 or 2 GPUs, gate G8, phase 2), download manifests and script; no SSH tunnel needed, because the runners run inside the jobs | laptop stack done and used 28 Nov; FINKI scripts written, untested |
 
 ## 3. How the pieces talk to each other (plain language)
 
@@ -110,7 +110,7 @@ If we ever want SQL, **DuckDB** (a Python library with no server) can query the 
 
 1. **Access (you and the supervisor).** OSC lab approval, an eduGAIN login, your SSH key added to the portal, and eduVPN installed on your laptop. You can then log in with `ssh <user>@<front node>`.
 2. **Hugging Face (you).** A free account and a token (done 29 Nov: TranslateGemma access granted, CometKiwi licence accepted). The token goes in `.env` on the cluster, never in git.
-3. **Code.** On the front node, `git clone` the repository into the project folder and create the Python environment (`pip install -e ".[dev,analysis]"`), or use the container from step 5. CometKiwi needs its own environment, because unbabel-comet pins older numpy and pandas: `python -m venv .venv-qe && .venv-qe/bin/pip install torch unbabel-comet` (the phase-2 job finds it as `QE_PYTHON`).
+3. **Code.** On the front node, `git clone` the repository into the project folder and create the Python environment (`python -m venv .venv && .venv/bin/pip install -e ".[finki]"`: runner, NLLB service, BGE-M3, analysis, judge), or use the container from step 5. CometKiwi needs its own environment, because unbabel-comet pins older numpy and pandas: `python -m venv .venv-qe && .venv-qe/bin/pip install torch unbabel-comet` (the phase-2 job finds it as `QE_PYTHON`).
 4. **Model weights.** On the front node: `HF_TOKEN=… bash infra/fetch_models.sh infra/models-finki.txt $PROJECT/models` (157 GB at pinned revisions; resumable, restarts stalled transfers, reports HTTP errors). All nodes see the same storage, so the GPU nodes need no internet.
 5. **Container.** `apptainer pull vllm.sif docker://vllm/vllm-openai:<version>`, choosing a version that loads both `Qwen3_5ForConditionalGeneration` and `Gemma4ForConditionalGeneration`; or build it on the laptop with Docker and upload it if the cluster can't pull. The same image serves every model.
 6. **Test job.** `sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml` (on 2 GPUs: `sbatch --gres=gpu:2 --export=ALL,LAYOUT=2 …`). It starts the servers on their GPUs, waits until each answers, writes `logs/serving-<job>.txt` (GPUs, vLLM version), runs `--check`, then 24 negotiations (one per cell variant and negotiator), and stops. Read the result with `python -m negmt.summary logs/smoke-finki`.
@@ -144,7 +144,7 @@ llm-negotiations-across-languages/
 │   ├── analysis/     tables.py · stats.py · report.py · figures.py   (python -m negmt.analysis)
 │   ├── backtranslate.py · mtcompare.py (gate G8) · qe.py (CometKiwi)
 ├── analysis/out/   generated reports (not committed)
-├── infra/      mt_service.py (NLLB) · local/README.md (laptop stack) · slurm/serve_models.sbatch · tunnel.sh
+├── infra/      mt_service.py (NLLB) · local/README.md (laptop stack) · slurm/{serve_models,g8,analysis}.sbatch
 │               fetch_models.sh · make_manifest.py · models-{finki,finki-bf16,laptop}.txt (pinned downloads)
 ├── docs/       requests/ (FINKI request) · russian-review/ (reviewer guide, review sheet, notes, back-translation)
 ├── planning/   scenario_check.py · compute_model.py
@@ -237,7 +237,7 @@ Every adapter implements `translate(text, src, tgt) -> TranslationResult{text, s
   - runs behind `infra/mt_service.py`, a small web service on the GPU;
   - translates sentence by sentence (a rule-based splitter: after . ! ? … followed by a capital letter, digit or quote), in one batch per message, using language codes `eng_Latn` / `rus_Cyrl`;
   - the same service runs nllb-200-distilled-600M on the laptop CPU (*measured* 5–8 s per message alone, 30 s next to the chat model) and nllb-200-3.3B on a FINKI GPU.
-- **Hy-MT2-7B:** served by vLLM and called through the chat API with its model card's "Default Translation" prompt (one user message, no system prompt; `prompt_style: hy-mt2`). It translates one whole message, with no extra context. The card says to build vLLM from source for it; checked in the FINKI setup test, with TranslateGemma as the ready fallback.
+- **Hy-MT2-7B:** served by vLLM and called through the chat API with its model card's "Default Translation" prompt (one user message, no system prompt; `prompt_style: hy-mt2`). It translates one whole message, with no extra context. Its card says to build vLLM from source, but its config is the standard `HunYuanDenseV1ForCausalLM` (no custom code); confirmed in the FINKI setup test, with TranslateGemma as the ready fallback.
 - **TranslateGemma 27B** (back-translation; MT2 if Hy-MT2 fails G8), `translation/translategemma.py`: its chat template takes one user message whose content is a single entry `{type: text, source_lang_code, target_lang_code, text}`. Default mode `rendered`: the client renders that with the checkpoint's own chat template (`TRANSLATEGEMMA_PATH`) and sends it to `/v1/completions`, so nothing depends on vLLM passing the extra keys through. Mode `parts` sends the structured content to the chat API instead (used when no tokenizer is on disk). Greedy decoding.
 - **Number-and-unit check** (`textcheck.compare_quantities`, on every translated message): each number is read with its unit (volume, money, percent, years) in both languages: digits, words («двадцать три», "five hundred"), compound adjectives ("5-year" = «пятилетний»), the Russian decimal comma and thousands space. Calendar years carry no unit. Mismatches are logged as `numbers_missing` / `numbers_extra` and are candidate semantic errors. In the laptop smoke run it flagged 17 of 48 translated messages, all real errors ("25 bcm" → «25 миллиардов долларов»; bcm → barrels, centimetres, "billion metres"; 500 → 50 million). The first, digits-only version raised 11 false alarms out of 12 flags and missed every unit error.
 
@@ -299,7 +299,7 @@ Commands (done 29 Nov; tested with fakes and the laptop stand-ins). Phase 2 runs
 2. **Translation errors:**
    - extract every translated message;
    - back-translate it with TranslateGemma;
-   - compute CometKiwi, chrF/BERTScore and the number-and-unit check;
+   - compute CometKiwi, chrF and the number-and-unit check (BERTScore dropped);
    - run the Gemma 4 judge (schema 8.3);
    - export a 150-message sample for the Russian reviewer and import the labels;
    - compute Cohen's kappa against the human labels, with Qwen3.8-27B as the second judge on the same 150.
@@ -320,9 +320,10 @@ Commands (done 29 Nov; tested with fakes and the laptop stand-ins). Phase 2 runs
 
 | Level | What | Status |
 |---|---|---|
-| Unit | Scoring (Pareto 32 deals, Nash 68/72), protocol transitions incl. the confirmation turn, channel routing per cell, agent validation and retries, no repeated briefing sections, English and Russian prompts, corpus and retrieval, number-and-unit check (incl. the errors seen in the smoke run), Russian materials checks and review sheet, cache, client against a mock server (vLLM and llama.cpp forms), NLLB service and LLM translator, `.env` loading, summary | 209 tests passing |
+| Unit | Scoring (Pareto 32 deals, Nash 68/72), protocol transitions incl. the confirmation turn, channel routing per cell, agent validation and retries, no repeated briefing sections, English and Russian prompts, corpus and retrieval, number-and-unit check (incl. the errors seen in the smoke run), Russian materials checks and review sheet, cache, client against a mock server (vLLM and llama.cpp forms), NLLB service and LLM translator, `.env` loading, summary; analysis on fakes with known outcomes, back-translation, TranslateGemma client, G8 comparison, judge, CometKiwi encoder | 252 tests passing (29 Nov) |
 | End-to-end with fakes | A full negotiation for every cell × pairing; illusory agreement from a corrupting translator; timeout, walk-away, error, deal below BATNA; runner resume and crash reporting | passing |
 | Laptop smoke | 12 negotiations with real small models (llama.cpp, NLLB-600M, BGE-M3), every channel type | done 28 Nov: 0 crashes, 0 retries, right languages; led to 4 fixes |
+| Pre-FINKI checks | Chat templates with the real tokenizer files (thinking off, system turns, TranslateGemma's prompt, Hy-MT2's architecture); Hy-MT2 GGUF and CometKiwi on the laptop; judge, back-translation and G8 trials | done 29 Nov |
 | A/A | C1 with an identity translator must match A1 (`aa-test.yaml`, 40 runs) | pilot |
 | FINKI smoke | `smoke-finki.yaml`: one run per cell variant and negotiator (24) | first day of access |
 | Pilot | `pilot.yaml`, 360 runs + translator comparison; gates G1–G9 (PLAN.md §14) | Dec 3–4 |
@@ -333,16 +334,16 @@ Commands (done 29 Nov; tested with fakes and the laptop stand-ins). Phase 2 runs
 |---|---|---|
 | Thu 26 Nov | 1. Repo, scenario and scoring | done |
 | Thu 26 Nov | 2. Protocol, channel, orchestrator, with fakes | done |
-| Thu 26 Nov | 3. English prompts, personas, country briefs, briefing books | done (approved) |
+| Thu 26 Nov | 3. English prompts, personas, country briefs, briefing books | done; prompts approved, team review of the other materials still open (CHECKLIST §4) |
 | Thu 26 Nov | 4. Model client (OpenAI-compatible), response cache | done |
 | Thu 26 Nov | 9. Runner: grid, parallel runs, resume | done |
 | Fri 27 – Sat 28 Nov | 5. Retrieval: BGE-M3 embeddings stored on disk, top-3 search | done 28 Nov |
-| Fri 27 – Mon 30 Nov | 6. Translation adapters: NLLB service, Hy-MT2, number check | done 28 Nov; laptop stack with free stand-in models |
+| Fri 27 – Mon 30 Nov | 6. Translation adapters: NLLB service, Hy-MT2, TranslateGemma, number check | done 28–29 Nov; Hy-MT2 with its card's prompt, tried on the laptop |
 | Fri 27 – Wed 2 Dec | 8. Russian drafts → reviewer → final | drafts and review sheet done 27 Nov; with the reviewer |
 | Sat 28 Nov | Laptop smoke runs and fixes: number-and-unit check, no repeated excerpts, progress, summary, serving record, compute model v2 | done |
-| Mon 30 Nov – Wed 2 Dec | 7. FINKI setup: container, weights, SLURM scripts | job script (4/2-GPU), manifests and download script written; needs access |
+| Mon 30 Nov – Wed 2 Dec | 7. FINKI setup: container, weights, SLURM scripts | job scripts (negotiations 4/2-GPU, G8, phase 2), manifests and download script written; needs access |
 | Thu 3 – Fri 4 Dec | 10. Pilot, translator comparison, freeze (git tag `v1.0-frozen`) | needs access |
-| Sun 29 Nov – Wed 9 Dec | 11. Analysis code, started on the smoke logs, finished while the main runs execute | quick summary done |
+| Sun 29 Nov – Wed 9 Dec | 11. Analysis code: summary, analysis, back-translation, G8, judge, CometKiwi | done 29 Nov; runs on the real logs after the main runs |
 
 ## 17. Open technical questions
 
@@ -350,6 +351,6 @@ Commands (done 29 Nov; tested with fakes and the laptop stand-ins). Phase 2 runs
 - Can a vLLM server run inside a SLURM job? Can we build Apptainer images on the cluster?
 - Which vLLM version loads both `Qwen3_5ForConditionalGeneration` and `Gemma4ForConditionalGeneration`, and how is the text-only flag spelled in it?
 - Does prefix caching work for Qwen's hybrid (linear-attention) layers? If not, the main grid costs up to 50% more (still under a day).
-- Does vLLM pass TranslateGemma's structured prompt through the chat API?
+- ~~Does vLLM pass TranslateGemma's structured prompt through the chat API?~~ Not needed: the client renders it with the checkpoint's own template (checked 29 Nov).
 - The real speed on A100s, and whether FP8 changes the negotiators' Russian (pilot: read 5 transcripts per model).
-- The Russian quality of the proposed negotiators, and Hy-MT2's real EN↔RU quality and prompt format (pilot; the prompt can be checked earlier on the laptop with Tencent's GGUF builds).
+- The Russian quality of the proposed negotiators, and Hy-MT2's real EN↔RU quality (pilot; its card's prompt is in place and ran on the laptop with the 7B GGUF). Does the FINKI vLLM image load Hy-MT2 (`HunYuanDenseV1ForCausalLM`)?

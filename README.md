@@ -19,6 +19,8 @@ pytest
 
 Copy `.env.example` to `.env` and fill in the keys. `.env` is never committed.
 
+On FINKI: `pip install -e ".[finki]"` (runner, NLLB service, BGE-M3, analysis, judge). CometKiwi needs its own environment (`.venv-qe` with `unbabel-comet`), because that package pins older numpy and pandas.
+
 ## Running negotiations
 
 Models are named in `configs/models.yaml` and reached over an OpenAI-compatible API, so the same experiment runs on the laptop with free stand-ins, on a hosted API, or on FINKI's GPUs.
@@ -57,7 +59,7 @@ python -m negmt.review apply returned.xlsx
 configs/    scenario, cells, personas, prompts, briefing corpora, models, experiments
 src/negmt/  negotiation engine (scenario, agents, protocol, channel, runner)
 analysis/   generated reports (analysis/out/, not committed); the code is in src/negmt/analysis/
-infra/      FINKI deployment (Apptainer, SLURM, tunnel, MT service)
+infra/      FINKI deployment (SLURM job scripts, download manifests, NLLB service, laptop stack)
 planning/   calibration and cost scripts
 tests/      unit and end-to-end tests
 paper/      LaTeX source

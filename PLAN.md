@@ -183,7 +183,7 @@ The pair contrasts classic MT with LLM translation, and a weaker system with a s
 1. **Back-translation** of every MT-mediated message in the B cells (12,800 messages), always with a different system than the forward translation (TranslateGemma 27B by default).
 2. **Automatic scores:**
    - CometKiwi quality estimate between the source and the translation
-   - chrF/BERTScore between the original and its back-translation
+   - chrF between the original and its back-translation (BERTScore dropped: chrF, CometKiwi and the judge cover it)
    - **number-and-unit check** on every translated message: each number is read with its unit (volume, money, percent, years) in both languages, so "25 bcm" → «25 миллиардов долларов» counts as an error. *Seen with the stand-ins:* 17 of 48 translated messages (35%) changed a number or unit, all 17 real errors (bcm became barrels, dollars, centimetres or "billion metres"; "500 million" became «50 миллионов»). The first version of the check flagged 12 messages, of which 11 were false alarms, and missed the unit errors.
    - the round-trip control cells (C) are scored automatically only
 3. **LLM judge** (Gemma 4 31B). It sees the source, the translation and the back-translation, and labels error spans:
@@ -256,7 +256,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - **Utility:** permutation tests and bootstrap intervals with effect sizes.
 - **Concessions:** mixed model, offer utility ~ round x condition + (1|run).
 - **Comprehension:** logistic GEE on issue readings, misread ~ condition + issue, exchangeable correlation within runs (more robust than a mixed logistic model at these sizes); translation-attributable misreading with a bootstrap over whole runs.
-- **Hy-MT2 serving (model card, 29 Nov):** the 7B card tells users to build vLLM from source and needs transformers ≥ 5.6 with remote code; its GGUF builds depend on a llama.cpp kernel that is not merged yet (PR #22836). If the FINKI vLLM image cannot load it on the first day, TranslateGemma becomes MT2 at once (the client is ready) and G8 compares TranslateGemma with NLLB only.
+- **Hy-MT2 serving (checked 29 Nov):** the 7B card tells users to build vLLM from source, but its config is the standard `HunYuanDenseV1ForCausalLM` with no custom code, so the note looks copied from Tencent's 30B model; the FINKI setup test confirms it. Its GGUF build loaded in the official llama.cpp on the laptop despite the card's warning about an unmerged kernel. If the FINKI vLLM image still cannot load it, TranslateGemma becomes MT2 at once (the client is ready) and G8 compares TranslateGemma with NLLB only.
 - **Code:** `python -m negmt.analysis <logs> --out <dir>` produces every number above (tables, contrasts with Holm correction, models, figures); tested on the smoke logs and on fake negotiations with known outcomes.
 - **Holm correction** across the planned contrasts:
   - A1 vs A2
@@ -273,14 +273,18 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 ## 14. Testing and validation
 
-- **Software (in place):** 209 pytest tests, covering:
+- **Software (in place):** 252 pytest tests (29 Nov), covering:
   - scoring, Pareto and Nash; protocol rules, including the confirmation turn
   - translation routing per cell; agent validation and retries; no repeated briefing sections
   - end-to-end negotiations for all 12 cells x 2 pairings with fake models
   - illusory agreement from a corrupting translator; deals below BATNA
   - the model client against a mock server (vLLM and llama.cpp request forms); NLLB service and LLM translator; response cache; runner resume, progress and crash reporting; several negotiators in one experiment
   - English and Russian prompts for every role, persona and dialogue language; the number-and-unit check on the errors seen in the smoke run; the Russian materials' checks and the review spreadsheet
+  - the analysis on fake negotiations with known outcomes (deals, missed deals, contrasts, models, figures); back-translation routing and resume; the TranslateGemma client in both modes; the G8 comparison and its verdict; the judge (schema, category fix, resume, retries, reviewer sheet round trip, kappa); CometKiwi's offline encoder
 - **Laptop smoke runs (28 Nov, done):** 12 negotiations covering every channel type (none, NLLB, LLM translator, both round trips) with a 4B model on a llama.cpp server, distilled NLLB and BGE-M3. 84 replies: 0 crashes, 0 retries, every message and plan in the right language, 0 mentions of translation, schema enforced by the server. 15–29 minutes per negotiation on the laptop's CPU. All 12 ended in a walk-away (4-message limit, weak model). What they changed: the number-and-unit check, no repeated briefing sections, progress lines, the summary command, the token and memory figures in §12.
+- **Pre-FINKI checks (29 Nov, done):**
+  - **Chat templates, checked 29 Nov with each checkpoint's real tokenizer files:** Qwen3.8-27B-FP8 takes a system message and, with `enable_thinking: false`, inserts an empty `<think></think>` block; Gemma 4 31B (Red Hat FP8) has its own system turn and an empty thought channel with thinking off (its default); TranslateGemma's template renders Google's instruction ("You are a professional English (en) to Russian (ru) translator ...") from the `en` / `ru` codes, and the client now drops the template's `<bos>` because vLLM adds its own; Hy-MT2-7B is `HunYuanDenseV1ForCausalLM` with no custom code;
+  - Hy-MT2-7B (GGUF) and CometKiwi (offline) run on the laptop; the stand-in judge parses every reply; back-translation and the G8 comparison run end to end (results in §18).
 - **Russian materials (drafted 27 Nov):**
   - written from the approved English, with the same structure, so each Russian segment pairs with its source;
   - automatic checks on every segment: numbers, template code, fixed glossary terms, leftover English, no mention of translation;
@@ -310,7 +314,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 |---|---|---|
 | Wed 25 - Thu 26 Nov | Design, scenario, protocol, orchestrator, EN materials, model client, runner | Pipeline runs with fakes (done) |
 | Fri 27 - Sat 28 Nov | RU drafts and review sheet; retrieval; MT adapters; laptop stack; 12 laptop smoke negotiations; fixes from them; compute model v2 | Software ready for any model (done) |
-| Sun 29 - Mon 30 Nov | Send the FINKI follow-up (Mon morning); request TranslateGemma access; find the reviewer and send the sheet; check the Hy-MT2 prompt on the laptop (GGUF); analysis code on the smoke logs; paper skeleton | Follow-up sent; reviewer working |
+| Sun 29 - Mon 30 Nov | Done 29 Nov: Hugging Face access, Hy-MT2 and CometKiwi on the laptop, analysis, back-translation, G8 and judge code, job scripts, template checks. Still: send the FINKI follow-up (Mon morning); find the reviewer and send the sheet; paper skeleton | Follow-up sent; reviewer working |
 | Tue 1 - Wed 2 Dec | If a slot: download 157 GB, container, FINKI smoke test (24 runs). Apply the reviewer's corrections (back Wed 2 Dec) | One real run per cell |
 | **Wed 2 Dec, 18:00** | **Decision:** no FINKI slot by 10 Dec → fallback A, B or C (§11) | Compute settled |
 | Thu 3 - Fri 4 Dec | Pilot (360 runs), A/A test (40), translator comparison; gates G1–G9 | Design frozen (`v1.0-frozen`); models confirmed |
@@ -373,12 +377,13 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 - **On the laptop (29 Nov):** Hy-MT2-7B (GGUF) runs with its card's prompt; CometKiwi runs offline. Hy-MT2 changed a number or unit in 1 of 5 English messages, NLLB-600M in 4 of 5, the 4B chat model in 2 of 5; none in Russian→English. CometKiwi barely separated them (0.81–0.85) and did not penalise the unit errors, so the number check and the judge stay necessary. Every system, Hy-MT2 included, rendered "acknowledges" (formula 1) as «признаёт» (formula 0), and «констатирует» came back as "notes" or "states".
 - **Access (29 Nov):** the token reads TranslateGemma and CometKiwi.
+- **Chat templates, checked 29 Nov with each checkpoint's real tokenizer files:** Qwen3.8-27B-FP8 takes a system message and, with `enable_thinking: false`, inserts an empty `<think></think>` block; Gemma 4 31B (Red Hat FP8) has its own system turn and an empty thought channel with thinking off (its default); TranslateGemma's template renders Google's instruction ("You are a professional English (en) to Russian (ru) translator ...") from the `en` / `ru` codes, and the client now drops the template's `<bos>` because vLLM adds its own; Hy-MT2-7B is `HunYuanDenseV1ForCausalLM` with no custom code.
 
 **Not yet verified:**
 - The Russian quality of Qwen3.8-27B, Gemma 4 and TranslateGemma (their cards don't name Russian), and whether FP8 changes it.
 - Hy-MT2's quality claims (self-reported). Its prompt now follows the card; whether vLLM's released image loads it (the card says to build vLLM from source).
 - How TranslateGemma's special prompt format works through vLLM's chat API. The client renders the prompt with the checkpoint's own chat template and sends it as a plain completion, so this no longer blocks anything.
-- Which vLLM version loads both negotiator architectures; prefix caching for hybrid (linear-attention) models.
+- Which vLLM version loads both negotiator architectures and Hy-MT2; prefix caching for hybrid (linear-attention) models.
 - FINKI job limits, internet access, download speed and quotas.
 - The real throughput on A100s.
 

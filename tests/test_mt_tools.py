@@ -156,3 +156,22 @@ def test_cometkiwi_can_use_a_local_encoder(tmp_path):
     text = (tmp_path / "hparams.yaml").read_text()
     assert f"pretrained_model: {enc.resolve().as_posix()}" in text and "pool: avg" in text
     assert not use_local_encoder(ckpt, enc)  # idempotent
+
+
+def test_rendered_prompt_drops_the_templates_bos():
+    from negmt.translation.translategemma import strip_bos
+
+    assert strip_bos("<bos><start_of_turn>user\nX", "<bos>") == "<start_of_turn>user\nX"
+    assert strip_bos("<start_of_turn>user\nX", "<bos>") == "<start_of_turn>user\nX"
+    assert strip_bos("abc", None) == "abc"
+
+
+def test_translategemma_template_when_the_tokenizer_is_on_disk():
+    folder = ROOT / "models" / "_templates" / "google" / "translategemma-27b-it"
+    if not (folder / "tokenizer.json").exists():
+        pytest.skip("TranslateGemma tokenizer files not downloaded (gated)")
+    from negmt.translation.translategemma import request_messages, tokenizer_renderer
+
+    prompt = tokenizer_renderer(str(folder))(request_messages("We offer 25 bcm.", "en", "ru"))
+    assert not prompt.startswith("<bos>") and prompt.startswith("<start_of_turn>user")
+    assert "English (en) to Russian (ru) translator" in prompt and prompt.rstrip().endswith("<start_of_turn>model")

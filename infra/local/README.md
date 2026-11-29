@@ -84,6 +84,8 @@ Start it in a third terminal (it needs about 6 GB of RAM next to the chat server
 models\llama.cpp-b12831\llama-server.exe -m models\tencent\Hy-MT2-7B-GGUF\Hy-MT2-7B-Q4_K_M.gguf --alias hy-mt2-7b-gguf --host 127.0.0.1 --port 8081 -c 8192 --parallel 2 -t 8 --jinja
 ```
 
+*Done 29 Nov:* it loaded and ran with the card's prompt; results in CHECKLIST.md §7.
+
 Then compare it with the stand-ins on the smoke messages and the statement formulas (`hy-mt2-7b-gguf` in `models.yaml` uses the card's prompt and sampling):
 
 ```powershell
@@ -94,3 +96,21 @@ Then compare it with the stand-ins on the smoke messages and the statement formu
 
 - **FINKI:** start the vLLM servers and the NLLB service with [infra/slurm/serve_models.sbatch](../slurm/serve_models.sbatch); the runner reads the `*_BASE_URL` variables from the job (or `.env` through an SSH tunnel). Start with `smoke-finki.yaml`.
 - **Hosted API:** set `REMOTE_BASE_URL`, `REMOTE_MODEL` and `REMOTE_API_KEY` in `.env` and use `model: remote-dev`. This sends the prompts to an outside service, so use it for quick tests only, not for the study's results.
+
+## CometKiwi on the laptop (done 29 Nov)
+
+`unbabel-comet` pins older numpy and pandas, so it lives in its own environment:
+
+```powershell
+python -m venv .venv-qe
+```
+
+```powershell
+.venv-qe\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+```powershell
+.venv-qe\Scripts\python.exe -m pip install unbabel-comet
+```
+
+The checkpoint (licence accepted on Hugging Face) and its encoder's tokenizer come from `infra/models-finki.txt` (`Unbabel/wmt22-cometkiwi-da`, `microsoft/infoxlm-large`). With `QE_PYTHON`, `COMETKIWI_PATH` and `COMETKIWI_ENCODER` set (see `.env.example`), `--cometkiwi` in `negmt.mtcompare` and `negmt.backtranslate` scores in that environment.

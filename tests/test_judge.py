@@ -127,3 +127,18 @@ def test_guidelines_name_every_type():
     text = (ROOT / "configs" / "judge" / "guidelines.md").read_text(encoding="utf-8")
     for t in judge.CATEGORY_OF:
         assert f"**{t}**" in text
+
+
+def test_sample_is_exactly_n_when_rounding_undershoots():
+    n_rows = 7 * 3
+    judged = pd.DataFrame({"run_id": [f"r{i}" for i in range(n_rows)], "turn": 1, "parse_failed": False,
+                           "forward_system": ["a", "b", "c"] * 7, "src": "en",
+                           "semantic": "none", "pragmatic": "none", "cultural": "none"})
+    assert len(judge.stratified_sample(judged, 10)) == 10  # 3 strata of 7: 3.33 each rounds to 3, topped up to 10
+
+
+def test_retries_sample_instead_of_repeating_the_greedy_call(scenario, tmp_path):
+    replies = iter(["{broken", json.dumps({"errors": [], "tone": {"source": TONE, "translation": TONE}})])
+    fake = FakeJudge(lambda user: next(replies))
+    labels, msgs = judge.label(bt_table().head(1), fake, "fake", tmp_path, scenario, progress=lambda *_: None)
+    assert [c["temperature"] for c in fake.calls] == [0.0, 0.3] and not msgs.iloc[0]["parse_failed"]

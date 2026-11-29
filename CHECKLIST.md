@@ -4,15 +4,17 @@ Tracks every step from planning to submission. Updated after each step. Legend: 
 
 Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20 Dec.
 
-## Now: what is waiting on whom (28 Nov)
+## Now: what is waiting on whom (29 Nov)
 
 | What | Who | By |
 |---|---|---|
 | Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
 | Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
 | Author list; Overleaf or local LaTeX | **you** | Mon 30 Nov |
+| Confirm the English roles, personas and briefing books (§4; the prompts are already approved) | **you** | before the pilot, Thu 3 Dec |
 | Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
-| While waiting: paper skeleton. Done 29 Nov: analysis code, G8 comparison, TranslateGemma client, judge, phase-2 job, Hy-MT2 and CometKiwi tried on the laptop | me | Sun 29 Nov – Wed 2 Dec |
+| Paper skeleton (everything else that can be done before FINKI is done, 29 Nov) | me | Sun 29 Nov – Wed 2 Dec |
+| Apply the reviewer's corrections (`python -m negmt.review apply`) | me | when the sheet comes back |
 
 ## 0. Planning (done 25 Nov)
 
@@ -98,6 +100,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [x] Back-translation command (`python -m negmt.backtranslate`): never the forward system, chrF + number check, optional CometKiwi (`qe.py`), resumable. Laptop trial: brings back the name errors ("Aldour", "Odlori")
 - [x] Translator comparison for gate G8 (`python -m negmt.mtcompare`): sampled A1/A2 messages in both directions, number errors, CometKiwi, statement-formula probe (`configs/mt_probe.yaml`), verdict. Laptop trial (stand-ins): both NLLB-600M and the 4B chat model turned "acknowledges" (formula 1) into «признаёт» (formula 0)
 - [x] Laptop check (29 Nov; Tencent's 7B Q4_K_M GGUF on llama.cpp b12831, which loaded it despite the card's warning; 10 smoke messages per system, statement-formula probe, CometKiwi): Hy-MT2 changed a number or unit in 1 of 5 English messages, NLLB-600M in 4 of 5, the 4B chat model in 2 of 5; none in Russian→English. CometKiwi barely separated them (0.81–0.85) and did not penalise the unit errors, so the number check and the judge stay necessary. Every system, Hy-MT2 included, rendered "acknowledges" (formula 1) as «признаёт» (formula 0), and «констатирует» came back as "notes" or "states". Results: `analysis/out/g8-laptop/` (not committed); stand-ins only, too few messages to compare quality
+- [x] **Chat templates, checked 29 Nov with each checkpoint's real tokenizer files:** Qwen3.8-27B-FP8 takes a system message and, with `enable_thinking: false`, inserts an empty `<think></think>` block; Gemma 4 31B (Red Hat FP8) has its own system turn and an empty thought channel with thinking off (its default); TranslateGemma's template renders Google's instruction ("You are a professional English (en) to Russian (ru) translator ...") from the `en` / `ru` codes, and the client now drops the template's `<bos>` because vLLM adds its own; Hy-MT2-7B is `HunYuanDenseV1ForCausalLM` with no custom code (test: `test_translategemma_template_when_the_tokenizer_is_on_disk`)
 - [x] CometKiwi tested offline on the laptop (separate environment `.venv-qe`, because unbabel-comet pins older numpy/pandas; `COMETKIWI_ENCODER` points it at a local copy of `microsoft/infoxlm-large`'s tokenizer and config, now in `infra/models-finki.txt`). From the main environment, `QE_PYTHON` runs it there
 
 ## 8. Russian materials (Sat 28 Nov – Wed 2 Dec)
@@ -126,25 +129,27 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 ## 10. FINKI setup (first days of access)
 
 - [x] Job script [infra/slurm/serve_models.sbatch](infra/slurm/serve_models.sbatch): 4-GPU and 2-GPU layouts, FP8 negotiators, served names, waits for every server, `--check`, runners in parallel; untested until access
+- [x] Job scripts [g8.sbatch](infra/slurm/g8.sbatch) (gate G8 on 2 GPUs, ~1 h) and [analysis.sbatch](infra/slurm/analysis.sbatch) (phase 2 on 2 GPUs); all three activate `$PROJECT/.venv` and pass `bash -n`; untested until access
+- [x] Install option `pip install -e ".[finki]"` (runner, NLLB service, BGE-M3, analysis, judge); CometKiwi in its own `.venv-qe`
 - [x] Pinned download manifests (157 GB proposed set, 118 GB BF16 fallback) and the resumable [infra/fetch_models.sh](infra/fetch_models.sh) (tested on small files: downloads, reports 404, skips finished files)
 - [x] Experiments: [smoke-finki.yaml](configs/experiments/smoke-finki.yaml) 24 runs, [pilot.yaml](configs/experiments/pilot.yaml) 360, [aa-test.yaml](configs/experiments/aa-test.yaml) 40, [main.yaml](configs/experiments/main.yaml) 1,920
 - [ ] **(you)** eduVPN + SSH key working
-- [ ] Clone the repo and create the environment on the front node
+- [ ] Clone the repo and create both environments on the front node: `.venv` (`pip install -e ".[finki]"`) and `.venv-qe` (`pip install torch unbabel-comet`)
 - [ ] Download the weights on the login node: `bash infra/fetch_models.sh infra/models-finki.txt $PROJECT/models`
 - [ ] Apptainer vLLM image; check that it loads both negotiator architectures and how the text-only flag is spelled
 - [ ] FINKI smoke run (`smoke-finki.yaml`): pass if 0 crashes, every reply valid within 2 retries, every message in its dialogue language, 5 opening messages read sensibly
-- [ ] `infra/tunnel.sh` (only if we need to reach the servers from the laptop)
+- [x] ~~`infra/tunnel.sh`~~ not needed: the runners run inside the jobs, next to the servers
 
 ## 11. Runner (done 26–28 Nov)
 
 - [x] `runner.py`: experiment YAML → grid, up to 48 concurrent negotiations, resume by skipping logged runs, crashes reported without logs, `--dry-run`, `--check`, one or several negotiators per experiment, progress per run
 - [x] Recheck (26 Nov) fixed: logs store both system prompts and every turn message; Nash product only for deals above both BATNAs, plus `below_batna`; the confirmation turn no longer says "Message 11 of 10"; cache writes can't collide; runner reads `.env`; ports aligned with `models.yaml`
-- [x] Tests: 209 passing in total (28 Nov)
+- [x] Tests: 252 passing in total (29 Nov)
 
 ## 12. Pilot and freeze (Thu 3 – Fri 4 Dec)
 
 - [ ] Pilot: 360 runs (A1, A2, B1, B2, B3, C1 × P1, P2 × 10 × 2 negotiators) and the A/A test (40)
-- [ ] Translator comparison (gate G8): `python -m negmt.mtcompare logs/pilot --systems hy-mt2-7b translategemma-27b nllb-200-3.3b --cometkiwi --out analysis/out/g8` (needs `MT_CANDIDATE=1`)
+- [ ] Translator comparison (gate G8): `sbatch infra/slurm/g8.sbatch logs/pilot` on 2 GPUs (~1 h; or `MT_CANDIDATE=1` next to the pilot on 4 GPUs)
 - [ ] Gates G1–G9 from `python -m negmt.summary logs/pilot` (PLAN.md §14): format, language, unawareness, calibration (A1 agreement 40–80%), missed deals, comprehension, A/A, MT2, speed
 - [ ] If G4 fails: BATNAs 45 → 40 or 50, rerun A1 only (20 runs per model, ~1 h), at most twice
 - [ ] Read 5 transcripts per negotiator in English and Russian (FP8 sanity check)

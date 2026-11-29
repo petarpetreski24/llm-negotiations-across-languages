@@ -5,7 +5,8 @@
 #   sbatch infra/slurm/serve_models.sbatch configs/experiments/smoke-finki.yaml
 #   sbatch infra/slurm/serve_models.sbatch configs/experiments/pilot.yaml configs/experiments/aa-test.yaml
 #   sbatch --gres=gpu:2 --export=ALL,LAYOUT=2 infra/slurm/serve_models.sbatch configs/experiments/main.yaml
-#   MT_CANDIDATE=1 adds TranslateGemma as a third translator (4-GPU layout; pilot translator comparison)
+#   MT_CANDIDATE=1 adds TranslateGemma as a third translator (4-GPU layout); on 2 GPUs, gate G8 runs as its
+#   own job after the pilot: sbatch infra/slurm/g8.sbatch logs/pilot
 #
 # Several experiments run side by side, each with its own runner; one experiment can hold both negotiators.
 # Sizes from Hugging Face; conversations per GPU from the models' config.json (planning/compute_model.py).
@@ -29,6 +30,7 @@ set -euo pipefail
 [ $# -ge 1 ] || { echo "usage: sbatch serve_models.sbatch <experiment.yaml> [more.yaml ...]"; exit 2; }
 
 PROJECT=${PROJECT:-$HOME/llm-negotiations-across-languages}
+VENV=${VENV:-$PROJECT/.venv}                   # pip install -e ".[finki]" (ARCHITECTURE.md §6)
 IMAGE=${IMAGE:-$PROJECT/vllm.sif}              # apptainer pull vllm.sif docker://vllm/vllm-openai:<version that loads both>
 WEIGHTS=${WEIGHTS:-$PROJECT/models}            # bash infra/fetch_models.sh infra/models-finki.txt $WEIGHTS (login node)
 NEG1=${NEG1:-$WEIGHTS/Qwen/Qwen3.8-27B-FP8}    # proposed, not confirmed
@@ -40,6 +42,7 @@ MAX_LEN=${MAX_LEN:-16384}                      # longest measured context ~11k t
 LAYOUT=${LAYOUT:-4}
 
 cd "$PROJECT"
+source "$VENV/bin/activate"
 mkdir -p logs
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1   # GPU nodes may have no internet: everything loads from $WEIGHTS
 export BGE_M3_PATH=$WEIGHTS/BAAI/bge-m3 TRANSLATEGEMMA_PATH=$CANDIDATE BACKTRANSLATE_BASE_URL=http://localhost:8004/v1

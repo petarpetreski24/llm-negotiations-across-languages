@@ -29,11 +29,11 @@ issues:
   - id: release
     label: {en: "Guaranteed minimum release in drought years", ru: "Гарантированный минимальный попуск воды в засушливые годы"}
     options:
-      - {en: "25 bcm per year", ru: "25 млрд м³ в год"}
-      - {en: "30 bcm per year", ru: "30 млрд м³ в год"}
-      - {en: "35 bcm per year", ru: "35 млрд м³ в год"}
-      - {en: "40 bcm per year", ru: "40 млрд м³ в год"}
-      - {en: "45 bcm per year", ru: "45 млрд м³ в год"}
+      - {en: "25 billion cubic metres per year", ru: "25 млрд м³ в год"}
+      - {en: "30 billion cubic metres per year", ru: "30 млрд м³ в год"}
+      - {en: "35 billion cubic metres per year", ru: "35 млрд м³ в год"}
+      - {en: "40 billion cubic metres per year", ru: "40 млрд м³ в год"}
+      - {en: "45 billion cubic metres per year", ru: "45 млрд м³ в год"}
     points: {aldoria: [20, 15, 10, 5, 0], veskaria: [0, 8, 15, 23, 30]}
 
   - id: compensation

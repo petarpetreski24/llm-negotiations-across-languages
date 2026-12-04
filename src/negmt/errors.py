@@ -17,7 +17,11 @@ CODES = (
     "unknown_issue",
     "empty_message",
     "wrong_language",
+    # soft checks (agent.py): retried, but accepted on the last attempt so a run never fails on them
+    "repeated_message",
+    "nothing_understood",
 )
+SOFT = ("repeated_message", "nothing_understood")
 
 
 class InvalidReply(ValueError):

@@ -118,6 +118,19 @@ First real run: `configs/experiments/smoke-finki-api.yaml` (4 Dec, 12 runs: A2, 
 - 67 of 142 translated messages changed a number or unit (mostly NLLB-600M): read these before the pilot.
 - Estimate at the key's limit: ~1.5 negotiations per minute, so the main grid (1,920 runs) takes ~22–30 h and the pilot ~4–5 h.
 
+What the first run exposed, and the fixes (same 12 runs repeated as `smoke-finki-api2` and `-api3`):
+
+| | run 1 | run 2: plan first, units spelled out, NLLB list fix | run 3: + soft checks |
+|---|---|---|---|
+| outcomes | 11 deals, 1 timeout | 10 deals, 1 illusory, 1 walk-away | 11 deals, 1 walk-away |
+| deals below a side's walk-away value | 2 (the plan, written after the decision, noticed it) | 0 | 0 |
+| translations changing a number or unit | 67/142 (NLLB: "bcm" → "billion centimetres") | 21/128 | 10/125 |
+| near-verbatim repeat of own last message (similarity ≥ 0.9) | 0 | 4 (one agent sent the same message 5 times) | 0 |
+| understood offers: correct / wrong / missing | 93% / 1% / 6% | 89% / 4% / 7% | 93% / 1% / 6% |
+| replies valid at the first try | 97.7% | 100% | 96.3% (7 soft-check retries) |
+
+The illusory agreement in run 2 was not a translation error: the sender's message named monitoring option 3 while its own JSON offer said option 2. The judge's offer extraction is what separates such sender inconsistencies from translation errors.
+
 ## Switching to stronger models later
 
 - **FINKI:** start the vLLM servers and the NLLB service with [infra/slurm/serve_models.sbatch](../slurm/serve_models.sbatch); the runner reads the `*_BASE_URL` variables from the job (or `.env` through an SSH tunnel). Start with `smoke-finki.yaml`.

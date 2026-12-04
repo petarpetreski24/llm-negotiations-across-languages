@@ -139,16 +139,19 @@ def agent_output_json_schema(scenario: Scenario) -> dict[str, Any]:
         "required": scenario.issue_ids,
         "additionalProperties": False,
     }
+    # "plan" comes first: with thinking off it is the agent's only scratch space, and written last it came
+    # after the decision (smoke-finki-api, 4 Dec: 2 of 12 agents accepted, then noted in the plan that the
+    # deal was below their walk-away value). Structured decoding writes the fields in this order.
     return {
         "type": "object",
         "properties": {
+            "plan": {"type": "string"},
             "message": {"type": "string"},
             "my_offer": offer,
             "their_offer_as_understood": understood,
             "decision": {"type": "string", "enum": ["continue", "accept", "walk_away"]},
             "accepted_terms": {"anyOf": [offer, {"type": "null"}]},
-            "plan": {"type": "string"},
         },
-        "required": ["message", "my_offer", "their_offer_as_understood", "decision", "accepted_terms", "plan"],
+        "required": ["plan", "message", "my_offer", "their_offer_as_understood", "decision", "accepted_terms"],
         "additionalProperties": False,
     }

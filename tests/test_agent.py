@@ -104,7 +104,7 @@ class FixedRetriever:
 
 def test_sections_already_shown_are_not_repeated(scenario):
     spec = AgentSpec(role="aldoria", persona="dove", instr_lang="en", dialog_lang="en", model="scripted")
-    llm = ScriptedLLM([reply(), reply(), reply()])
+    llm = ScriptedLLM([reply(their_offer_as_understood=dict(OFFER))] * 3)
     agent = Agent(spec, scenario, llm, PlainPromptBuilder(), max_rounds=10,
                   retriever=FixedRetriever([("a#c1", "A one."), ("a#c2", "A two."), ("a#c3", "A three.")]))
     first = agent.act(1, "Your proposal?")
@@ -121,3 +121,37 @@ def test_a_single_null_for_the_understood_offer_means_nothing_understood(scenari
     turn = agent.act(1, None)
     assert turn.retries == 0
     assert turn.output.their_offer_as_understood == {i: None for i in scenario.issue_ids}
+
+
+SAME = ("We propose a three-year filling period and annual reports only; this remains our firm position for today, "
+        "and we ask you to consider it carefully before you answer us.")
+
+
+def test_a_repeated_message_is_retried_once_rephrased(scenario):
+    U = {"their_offer_as_understood": dict(OFFER)}
+    agent, _ = make(scenario, [reply(SAME), reply(SAME, **U), reply("A new wording of the same offer, for your consideration.", **U)])
+    agent.act(1, None)
+    turn = agent.act(2, "Their message.")
+    assert turn.retries == 1 and turn.output.message.startswith("A new wording")
+
+
+def test_soft_checks_never_fail_a_run(scenario):
+    agent, _ = make(scenario, [reply(SAME, their_offer_as_understood=dict(OFFER))] * 4)
+    agent.act(1, None)
+    turn = agent.act(2, "Their message.")  # repeated on every attempt: retried, then taken as it is
+    assert turn.retries == agent.max_retries and turn.output.message == SAME
+
+
+def test_accepting_may_repeat_earlier_wording(scenario):
+    agent, _ = make(scenario, [reply(SAME), reply(SAME, decision="accept", accepted=OFFER, their_offer_as_understood=dict(OFFER))])
+    agent.act(1, None)
+    assert agent.act(2, "We accept your offer.").retries == 0
+
+
+def test_all_null_understood_offer_after_the_other_side_spoke_is_retried(scenario):
+    understood = dict(OFFER)
+    agent, _ = make(scenario, [reply(), reply(their_offer_as_understood=understood)])
+    turn = agent.act(1, "Our offer: three years, 25 billion cubic metres ...")
+    assert turn.retries == 1 and turn.output.their_offer_as_understood == understood
+    agent2, _ = make(scenario, [reply()])
+    assert agent2.act(1, None).retries == 0  # opening turn: nothing to understand yet

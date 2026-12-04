@@ -57,7 +57,7 @@ def test_nash_point(sc):
     assert nash.utility == {"aldoria": 68, "veskaria": 72}
     assert sc.describe(nash.deal) == {
         "filling": "3 years",
-        "release": "45 bcm per year",
+        "release": "45 billion cubic metres per year",
         "compensation": "no fund",
         "electricity": "40%",
         "monitoring": "joint technical commission",

@@ -11,6 +11,8 @@ en:
   unknown_issue: "\"their_offer_as_understood\" contains a key that is not an issue"
   empty_message: "\"message\" is empty"
   wrong_language: "\"message\" must be written in {language}"
+  repeated_message: "\"message\" repeats your previous message almost word for word; write a new message (your offer may stay the same)"
+  nothing_understood: "\"their_offer_as_understood\" is null for every issue, although the other delegation has already spoken; give the option numbers you understood from them"
 ru:
   not_json: "он не является корректным JSON"
   schema: "поле \"{field}\" отсутствует или имеет неверный тип"
@@ -21,3 +23,5 @@ ru:
   unknown_issue: "в поле \"their_offer_as_understood\" есть ключ, который не соответствует ни одному вопросу"
   empty_message: "поле \"message\" пустое"
   wrong_language: "сообщение в поле \"message\" должно быть написано {language}"
+  repeated_message: "сообщение в поле \"message\" почти дословно повторяет ваше предыдущее; напишите новое сообщение (ваше предложение может остаться прежним)"
+  nothing_understood: "в поле \"their_offer_as_understood\" по всем вопросам указано null, хотя другая делегация уже выступила; укажите номера вариантов, которые вы поняли из её слов"

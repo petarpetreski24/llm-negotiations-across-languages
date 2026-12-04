@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import time
@@ -65,6 +66,7 @@ class Agent:
         self.schema = agent_output_json_schema(scenario)
         self.history: list[dict[str, str]] = []  # alternating user / assistant, append-only
         self.last_plan = ""
+        self.last_message = ""
         self.shown: set[str] = set()  # briefing sections already shown to this agent
 
     def act(self, round_no: int, incoming: Optional[str]) -> AgentTurn:
@@ -91,6 +93,8 @@ class Agent:
             usage.usd += resp.usd
             try:
                 out = self.validate(resp.text)
+                if attempt < self.max_retries:  # soft checks: on the last attempt the reply is taken as it is
+                    self.soft_check(out, incoming)
             except InvalidReply as err:
                 last_error = str(err)
                 messages = messages + [
@@ -101,6 +105,7 @@ class Agent:
             # keep only the clean exchange in history
             self.history += [{"role": "user", "content": turn_msg}, {"role": "assistant", "content": resp.text}]
             self.last_plan = out.plan
+            self.last_message = out.message
             return AgentTurn(
                 output=out,
                 raw=resp.text,
@@ -113,6 +118,19 @@ class Agent:
                 retrieved=[cid for cid, _ in retrieved],
             )
         raise AgentFailure(f"{self.spec.role}: no valid reply after {self.max_retries + 1} attempts: {last_error}")
+
+    REPEAT_SIMILARITY = 0.9
+
+    def soft_check(self, out: AgentOutput, incoming: Optional[str]) -> None:
+        """Checks worth a retry but not a failed run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times
+        in a stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
+        Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words)."""
+        if out.decision == "continue" and self.last_message and len(out.message.split()) >= 20:
+            ratio = difflib.SequenceMatcher(None, self.last_message, out.message).ratio()
+            if ratio >= self.REPEAT_SIMILARITY:
+                raise InvalidReply("repeated_message", similarity=round(ratio, 2))
+        if incoming and all(v is None for v in out.their_offer_as_understood.values()):
+            raise InvalidReply("nothing_understood")
 
     def validate(self, raw: str) -> AgentOutput:
         """Parse and check one reply; raises InvalidReply (a ValueError) with a code."""

@@ -1,0 +1,17 @@
+# Second run (4 Dec, after the fixes): plan written first, units spelled out in the English labels, NLLB list fix.
+# First real run on FINKI's hosted models (LiteLLM at vllm.finki.ukim.mk, key in .env), with NLLB and
+# BGE-M3 on the laptop. PROPOSED line-up, NOT CONFIRMED. 4 cells x 2 negotiators, Hawk-Dove = 8 runs.
+# NLLB: the CTranslate2 int8 service (infra/local/README.md), so set NLLB_BASE_URL to its port first.
+#   python -m negmt.runner configs/experiments/smoke-finki-api.yaml
+id: smoke-finki-api2
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: [A2, B2, B3, C1]
+persona_pairings: [P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8      # one request in flight per negotiation; the key allows 10 in parallel
+log_dir: logs/smoke-finki-api2
+cache_dir: cache

@@ -61,7 +61,8 @@ class FakeNegotiator:
 
     def generate(self, system, messages, schema, *, seed=None, temperature=None) -> LLMResponse:
         self.own_turns += 1
-        incoming = messages[-1]["content"] if messages else ""
+        # the latest delivered message (after a retry note, the turn message before it)
+        incoming = next((m["content"] for m in reversed(messages) if m["role"] == "user" and "<<<" in m["content"]), "")
         heard = self._extract_incoming(incoming)
         understood = decode(heard, self.issue_ids) if heard else None
         p = PHRASES[self.lang]

@@ -4,19 +4,20 @@ Tracks every step from planning to submission. Updated after each step. Legend: 
 
 Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20 Dec.
 
-## Now: what is waiting on whom (29 Nov)
+## Now: what is waiting on whom (4 Dec)
+
+FINKI gave us hosted models instead of GPUs (4 Dec): `qwen3.8-flash-next`, `gemma4-26b-a4b`, `mistral-small-3.2-24b` behind LiteLLM, with NLLB, BGE-M3 and CometKiwi on the laptop ([infra/local/README.md](infra/local/README.md)). English and Russian materials confirmed by the team (4 Dec).
 
 | What | Who | By |
 |---|---|---|
-| Send the FINKI follow-up (2 A100s, 11–29 h, flexible jobs) | **you**, with the supervisor | Mon 30 Nov, morning |
-| Find the Russian reviewer; send the guide and the sheet | **you** | Mon 30 Nov |
-| Author list (4 authors) and affiliations into `paper/main.tex`; Overleaf project from `paper-overleaf.zip` (decided: Overleaf) | **you** | Mon 30 Nov |
-| Paste the abstract submitted to MIPRO on 24 Nov, to reconcile with the draft (200 words max) | **you** | Mon 30 Nov |
-| Ask the OSC lab for its required acknowledgement sentence | **you** | with the FINKI follow-up |
-| Confirm the English roles, personas and briefing books (§4; the prompts are already approved) | **you** | before the pilot, Thu 3 Dec |
-| Choose the fallback if FINKI has no slot (A rent GPUs / B hosted API / C free GPUs, PLAN.md §11) | **you** | Wed 2 Dec, 18:00 |
+| Ask FINKI to raise the key's limit (100k tokens/min now; ~300k would cut the main grid from ~1 day to ~8 h), or for a second key | **you**, with the supervisor | before the main runs |
+| Keep the laptop on, plugged in and awake during the runs (pilot ~5 h, main ~1 day) | **you** | during the runs |
+| Author list (4 authors) and affiliations into `paper/main.tex`; Overleaf project from `paper-overleaf.zip` | **you** | before writing results |
+| Paste the abstract submitted to MIPRO on 24 Nov, to reconcile with the draft (200 words max) | **you** | before writing results |
+| Ask the OSC lab for its required acknowledgement sentence | **you** | before submission |
+| Russian reviewer labels 150 translated messages for the judge check (9–14 Dec) | **you** | after the main runs |
+| Pilot and main-grid configs for the hosted models; pilot gates; main runs | me | after the second smoke run |
 | ~~Paper skeleton~~ done 29 Nov (`paper/`); next: fill in results after the runs | me | from the main runs |
-| Apply the reviewer's corrections (`python -m negmt.review apply`) | me | when the sheet comes back |
 
 ## 0. Planning (done 25 Nov)
 
@@ -36,7 +37,7 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
 - [ ] **(you)** Send the follow-up, Mon 30 Nov morning
 - [ ] **(you)** FINKI answer: slot dates, job limits, internet and download speed on the login node, vLLM in jobs, Apptainer, storage quota
 - [ ] **(you)** Fallback decision if there is no slot, by Wed 2 Dec 18:00 (PLAN.md §11)
-- [ ] **(you)** Find a Russian reviewer (~10 h); guide in [docs/russian-review/README.md](docs/russian-review/README.md)
+- [x] **(you)** Find a Russian reviewer (~10 h); materials confirmed 4 Dec; guide in [docs/russian-review/README.md](docs/russian-review/README.md)
 - [x] **(you)** Hugging Face account and token in `.env`; TranslateGemma access granted and CometKiwi licence accepted (both checked with the token, 29 Nov)
 - [~] **(you)** Author list (4 authors, placeholders in `paper/main.tex`); Overleaf chosen (29 Nov)
 - [ ] Models confirmed by the pilot gates (Fri 4 Dec)
@@ -114,8 +115,8 @@ Deadline: **Mon 21 Dec 2026** (MIPRO 2027, AIS track). Target submission: Sun 20
   - machine back-translation with Opus-MT, a system the study does not use: median chrF 66; 3 longer rows flagged for a closer look; it also exposed 5 ambiguous phrasings, now fixed
 - [x] Code for Russian: plural endings after numbers, genitive country names, retry messages worded in the instruction language (`errors.py`, `configs/prompts/errors.yaml`)
 - [x] Review spreadsheet [docs/russian-review/review-sheet.xlsx](docs/russian-review/review-sheet.xlsx): flags, translator's notes, glossary, example prompt; `python -m negmt.review apply` writes corrections back
-- [ ] **(you)** Send the guide and the spreadsheet to the reviewer
-- [ ] **(you)** Reviewer's corrections by Wed 2 Dec (if late: pilot on the drafts, main runs wait)
+- [x] **(you)** Send the guide and the spreadsheet to the reviewer
+- [x] **(you)** Russian and English materials confirmed by the team (4 Dec)
 - [ ] Apply the corrections, re-run the checks, update the glossary
 
 ## 9. Laptop stack and smoke runs (done 28 Nov)

@@ -95,7 +95,7 @@ translators:
     base_url_env: FINKI_LLM_BASE_URL
     api_key_env: FINKI_LLM_API_KEY
     temperature: 0.0
-    max_tokens: 1024
+    max_tokens: 2048                             # ~5x the longest message so far; a translation that hits it is flagged
     prompt_style: hy-mt2                         # plain "translate into X, output only the translation" prompt
   # ---- development stand-ins ----
   nllb-200-600m:                                 # MT1 stand-in: same service, distilled model on the laptop CPU

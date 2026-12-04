@@ -76,6 +76,7 @@ class ChannelRecord(BaseModel):
     # number check: quantities ("35 volume", "250 money", "5 years") the delivered text lacks or adds
     numbers_missing: list[str] = Field(default_factory=list)
     numbers_extra: list[str] = Field(default_factory=list)
+    truncated: bool = False  # an LLM translator hit its token cap (a degenerate output, delivered as produced)
 
 
 class Usage(BaseModel):
@@ -100,6 +101,8 @@ class TurnRecord(BaseModel):
     output: AgentOutput
     lang_detected: str
     retries: int
+    retry_codes: list[str] = Field(default_factory=list)  # why each rejected attempt was rejected (errors.py codes)
+    soft_flag: Optional[str] = None  # a soft check (errors.SOFT) the reply taken on the last attempt still failed
     usage: Usage
     ms: float
     comprehension: Optional[dict[str, int]] = None  # correct / wrong / missing vs the other side's true offer

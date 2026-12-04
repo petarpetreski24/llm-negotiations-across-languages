@@ -36,6 +36,28 @@ def test_plan_counts(cells, tmp_path):
         plan_runs(exp(tmp_path, cells=["Z9"]), variants, pairings)
 
 
+def test_plan_runs_every_cell_before_the_next_repetition(cells, tmp_path):
+    variants, pairings = cells
+    specs = plan_runs(exp(tmp_path, reps=3, model=["m1", "m2"]), variants, pairings)
+    block = 12 * 2 * 2  # variants x pairings x models
+    first = specs[:block]
+    assert {s.rep for s in first} == {0} and len({(s.cell, s.persona_pairing, s.agents["aldoria"].model) for s in first}) == block
+    assert [s.rep for s in specs[block:2 * block]] == [1] * block
+
+
+def test_cache_key_covers_the_client_settings(tmp_path):
+    class Client(ScriptedLLM):
+        def __init__(self, responses, settings):
+            super().__init__(responses)
+            self.settings = settings
+
+    cache = ResponseCache(tmp_path)
+    CachedLLM(Client(['{"x": 1}'], {"top_p": 0.8}), cache).generate("s", [], {}, seed=1)
+    assert CachedLLM(Client([], {"top_p": 0.8}), cache).generate("s", [], {}, seed=1).text == '{"x": 1}'
+    changed = CachedLLM(Client(['{"x": 2}'], {"top_p": 0.9}), cache)  # same prompt, new sampling: not replayed
+    assert changed.generate("s", [], {}, seed=1).text == '{"x": 2}'
+
+
 def test_parallel_run_and_resume(scenario, cells, tmp_path):
     variants, pairings = cells
     e = exp(tmp_path, reps=2)  # 48 runs
@@ -164,6 +186,40 @@ def test_summary_of_a_log_folder(scenario, cells, tmp_path, capsys):
     assert totals["missed_deals"] == "0/0" and totals["translated_messages"] > 0
     assert summary_main([e.log_dir]) == 0 and "3 runs" in capsys.readouterr().out
     assert summary_main([e.log_dir, "--json"]) == 0 and '"deal_rate": 1.0' in capsys.readouterr().out
+
+
+def test_pilot_gates_per_negotiator(scenario, cells, tmp_path):
+    from types import SimpleNamespace
+
+    from negmt.summary import first_try_valid, report
+    from negmt.translation.identity import IdentityTranslator
+
+    variants, pairings = cells
+    nash = scenario.nash_point().deal
+
+    def llm_factory(model, role, spec):  # m2 never accepts: its runs time out with a good offer on the table
+        return FakeNegotiator(scenario.issue_ids, spec.agents[role].dialog_lang, nash, never_accept=model == "m2")
+
+    common = dict(reps=2, persona_pairings=["P1", "P2"], model=["m1", "m2"], max_rounds=3)
+    pilot = exp(tmp_path, id="pilot", cells=["A1"], **common)
+    aa = exp(tmp_path, id="aa", cells=["C1"], mt_systems={"MT1": "identity", "MT2": "identity"},
+             log_dir=str(tmp_path / "aa"), **common)
+    for e in (pilot, aa):
+        run_experiment(e, scenario, plan_runs(e, variants, pairings), llm_factory, lambda name: IdentityTranslator(),
+                       PlainPromptBuilder())
+    res = report(pilot.log_dir, aa.log_dir, scenario)
+    g = {m: {x["gate"]: x for x in gs} for m, gs in res["gates"].items()}
+    assert g["m1"]["G1 format"]["pass"] and g["m1"]["G2 language"]["pass"]
+    assert g["m1"]["G4 calibration"]["pass"] is False  # every A1 run ended in a deal: above 80%
+    assert g["m2"]["G4 calibration"]["pass"] is False and g["m2"]["G5 rationality"]["pass"] is False
+    assert g["m1"]["G7 A/A"]["pass"] and g["m2"]["G7 A/A"]["pass"] and "all models" in g
+    assert res["totals"]["by_model"]["m2"]["outcomes"] == {"timeout": 4}
+    assert res["speed"]["tokens_per_run"] > 0 and res["speed"]["gate"]["gate"] == "G9 speed"
+
+    assert first_try_valid(SimpleNamespace(retries=0, retry_codes=[]))
+    assert first_try_valid(SimpleNamespace(retries=1, retry_codes=["repeated_message"]))  # a soft check
+    assert not first_try_valid(SimpleNamespace(retries=1, retry_codes=["not_json"]))
+    assert not first_try_valid(SimpleNamespace(retries=1, retry_codes=[]))  # logs from before retry codes
 
 
 def test_several_negotiators_share_one_grid(cells, tmp_path):

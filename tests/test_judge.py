@@ -142,3 +142,20 @@ def test_retries_sample_instead_of_repeating_the_greedy_call(scenario, tmp_path)
     fake = FakeJudge(lambda user: next(replies))
     labels, msgs = judge.label(bt_table().head(1), fake, "fake", tmp_path, scenario, progress=lambda *_: None)
     assert [c["temperature"] for c in fake.calls] == [0.0, 0.3] and not msgs.iloc[0]["parse_failed"]
+
+
+def test_replies_must_follow_the_schema_named_in_the_prompt(scenario, tmp_path):
+    # Gemma in JSON mode (4 Dec): valid JSON with its own field names ("error_type", "tones") crashed the tables.
+    own_names = json.dumps({"errors": [{"span": "x", "error_type": "term", "severity": "minor"}],
+                            "tones": {"source": TONE, "translation": TONE}})
+    fake = FakeJudge(own_names)
+    labels, msgs = judge.label(bt_table().head(1), fake, "json-mode", tmp_path, scenario, progress=lambda *_: None)
+    assert len(fake.calls) == 3 and msgs.iloc[0]["parse_failed"] and labels.empty  # retried, then marked, no crash
+    assert '"span_translation"' in fake.calls[0]["system"]  # the format is spelled out in the prompt
+    schema = judge.error_schema()
+    assert judge.conforms({"errors": [ERROR], "tone": {"source": TONE, "translation": TONE}}, schema)
+    assert not judge.conforms({"errors": [{**ERROR, "severity": "none"}], "tone": {"source": TONE, "translation": TONE}}, schema)
+    assert not judge.conforms({"errors": [], "tone": {"source": {**TONE, "politeness": True}, "translation": TONE}}, schema)
+    offer = judge.offer_schema(scenario)
+    assert judge.conforms({"offer": {i: None for i in scenario.issue_ids}}, offer)
+    assert not judge.conforms({i: 0 for i in scenario.issue_ids}, offer)  # the wrapper is required

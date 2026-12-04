@@ -82,6 +82,34 @@ def offer_schema(scenario: Scenario) -> dict:
             "required": ["offer"], "additionalProperties": False}
 
 
+def conforms(value: Any, schema: dict) -> bool:
+    """Does a parsed reply follow one of the judge's schemas? Covers what they use: type, enum, properties,
+    required, additionalProperties false, items and anyOf. A model in JSON mode (Gemma behind FINKI's LiteLLM,
+    schema_style json_mode) sees the schema only in the prompt, so its replies are checked here."""
+    if "anyOf" in schema:
+        return any(conforms(value, s) for s in schema["anyOf"])
+    if "enum" in schema and value not in schema["enum"]:
+        return False
+    kind = schema.get("type")
+    if kind == "object":
+        if not isinstance(value, dict) or any(k not in value for k in schema.get("required", [])):
+            return False
+        props = schema.get("properties", {})
+        if schema.get("additionalProperties") is False and any(k not in props for k in value):
+            return False
+        return all(conforms(value[k], sub) for k, sub in props.items() if k in value)
+    if kind == "array":
+        return isinstance(value, list) and all(conforms(v, schema.get("items", {})) for v in value)
+    if kind == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    return {"string": isinstance(value, str), "boolean": isinstance(value, bool), "null": value is None}.get(kind, True)
+
+
+def format_note(schema: dict) -> str:
+    """The reply format, spelled out: a model without server-side schema enforcement only sees it here."""
+    return "Reply with JSON only, in exactly this format (JSON schema):\n" + json.dumps(schema, ensure_ascii=False)
+
+
 def scenario_context(scenario: Scenario) -> str:
     lines = []
     for issue in scenario.issues:
@@ -93,7 +121,7 @@ def scenario_context(scenario: Scenario) -> str:
 
 def label_prompt(item: dict, guidelines: str, context: str) -> tuple[str, str]:
     system = (f"{guidelines}\n\n# The issues and options under negotiation (English / Russian)\n{context}\n\n"
-              "Reply with JSON only, in the required format.")
+              + format_note(error_schema()))
     src, tgt = item["src"], item["tgt"]
     user = (f"Source ({LANG[src]}):\n<<<{item['source_text']}>>>\n\n"
             f"Translation ({LANG[tgt]}):\n<<<{item['delivered_text']}>>>\n")
@@ -103,11 +131,11 @@ def label_prompt(item: dict, guidelines: str, context: str) -> tuple[str, str]:
     return system, user
 
 
-def offer_prompt(text: str, lang: str, context: str) -> tuple[str, str]:
+def offer_prompt(text: str, lang: str, context: str, schema: dict) -> tuple[str, str]:
     system = ("You read one message from a negotiation over a river treaty and record the proposal it states. "
               "For each issue, give the number of the option the message proposes or accepts for that issue, or null "
               "if the message does not state one. Do not guess: only options the message actually names or clearly "
-              "describes count.\n\n# Issues and options (English / Russian)\n" + context + "\n\nReply with JSON only.")
+              "describes count.\n\n# Issues and options (English / Russian)\n" + context + "\n\n" + format_note(schema))
     return system, f"Message ({LANG[lang]}):\n<<<{text}>>>"
 
 
@@ -115,16 +143,19 @@ def offer_prompt(text: str, lang: str, context: str) -> tuple[str, str]:
 
 
 def _call_json(client, system: str, user: str, schema: dict, retries: int = 2) -> tuple[Optional[dict], str]:
-    """Greedy first; a greedy retry would repeat the same reply, so retries sample (temperature 0.3, new seed)."""
+    """Greedy first; a greedy retry would repeat the same reply, so retries sample (temperature 0.3, new seed).
+    A reply counts only if it parses and follows the schema; otherwise (None, the last raw reply)."""
     raw = ""
     for attempt in range(retries + 1):
         resp = client.generate(system, [{"role": "user", "content": user}], schema,
                                temperature=0.0 if attempt == 0 else 0.3, seed=attempt)
         raw = resp.text
         try:
-            return json.loads(raw), raw
+            parsed = json.loads(raw)
         except json.JSONDecodeError:
             continue
+        if conforms(parsed, schema):
+            return parsed, raw
     return None, raw
 
 
@@ -242,7 +273,7 @@ def extract_offers(messages: pd.DataFrame, client, judge_name: str, out_dir: Pat
     schema = offer_schema(scenario)
 
     def read(text, lang):
-        system, user = offer_prompt(text, lang, context)
+        system, user = offer_prompt(text, lang, context, schema)
         j, _ = _call_json(client, system, user, schema)
         return j["offer"] if j else None
 

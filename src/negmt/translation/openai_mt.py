@@ -36,6 +36,10 @@ def clean_output(text: str) -> str:
     return m.group(2).strip() if m else text
 
 
+class EmptyTranslation(RuntimeError):
+    """The server returned no text: treated as an infrastructure failure (the run is redone), not as MT output."""
+
+
 class OpenAIMTTranslator:
     def __init__(self, client: OpenAICompatClient, name: str, temperature: float | None = None,
                  prompt_style: str = "hy-mt2"):
@@ -49,5 +53,11 @@ class OpenAIMTTranslator:
     def translate(self, text: str, src: str, tgt: str) -> TranslationResult:
         prompt = self.prompt.format(language=LANGUAGE_NAMES[tgt], text=text)
         out, usage, ms = self.client.chat([{"role": "user", "content": prompt}], temperature=self.temperature)
-        return TranslationResult(text=clean_output(out), system=self.name, ms=ms,
-                                 meta={"model": self.client.served_name, "tokens": usage})
+        result = clean_output(out)
+        if not result:
+            raise EmptyTranslation(f"{self.name}: empty translation of a {len(text.split())}-word message")
+        # A translation stopped by max_tokens is a degenerate output (the cap is several times a message's length):
+        # it is delivered as the system produced it and flagged in the channel record, not silently trimmed.
+        return TranslationResult(text=result, system=self.name, ms=ms,
+                                 meta={"model": self.client.served_name, "tokens": usage,
+                                       "truncated": bool(usage.get("truncated"))})

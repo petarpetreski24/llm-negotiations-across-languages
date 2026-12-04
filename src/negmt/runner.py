@@ -71,11 +71,14 @@ def plan_runs(exp: Experiment, variants: list[CellVariant], pairings: Mapping[st
         unknown = wanted - {v.base for v in variants} - {v.name for v in variants}
         if unknown:
             raise ValueError(f"unknown cells: {sorted(unknown)}")
+    # Repetition first, then cell, pairing and model: a run stopped half-way leaves a balanced sample of every
+    # cell, and the cells that use the laptop's NLLB service (B2, C1) are spread over the whole run instead of
+    # queueing on it together. Run ids and seeds do not depend on the order.
     specs = []
-    for v in chosen:
-        for p in exp.persona_pairings:
-            for rep in range(exp.reps):
-                for model in exp.models:  # interleaved, so both negotiator servers stay busy
+    for rep in range(exp.reps):
+        for v in chosen:
+            for p in exp.persona_pairings:
+                for model in exp.models:  # interleaved, so both negotiators stay busy
                     specs.append(build_run_spec(
                         experiment=exp.id, variant=v, pairing_name=p, pairing=pairings[p], rep=rep, model=model,
                         mt_systems=exp.mt_systems, max_rounds=exp.max_rounds, temperature=exp.temperature,

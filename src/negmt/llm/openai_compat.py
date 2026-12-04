@@ -63,6 +63,12 @@ class OpenAICompatClient:
             timeout=timeout, transport=transport, headers={"Authorization": f"Bearer {api_key}"}
         )
 
+    @property
+    def settings(self) -> dict[str, Any]:
+        """Everything besides the prompt, seed and temperature that shapes a reply (part of the cache key)."""
+        return {"served_name": self.served_name, "sampling": self.sampling, "extra_body": self.extra_body,
+                "max_tokens": self.max_tokens, "schema_style": self.schema_style}
+
     # -- generic chat call (also used by LLM-based translators) --
 
     def chat(self, messages: list[dict[str, Any]], **params: Any) -> tuple[str, dict[str, int], float]:
@@ -99,7 +105,8 @@ class OpenAICompatClient:
                 usage = data.get("usage") or {}
                 return (
                     _THINK.sub("", text).strip(),
-                    {"in": int(usage.get("prompt_tokens", 0)), "out": int(usage.get("completion_tokens", 0))},
+                    {"in": int(usage.get("prompt_tokens", 0)), "out": int(usage.get("completion_tokens", 0)),
+                     "truncated": int(choice.get("finish_reason") == "length")},  # stopped by max_tokens
                     (time.perf_counter() - t0) * 1000,
                 )
             except (httpx.TransportError, LLMServerError) as err:

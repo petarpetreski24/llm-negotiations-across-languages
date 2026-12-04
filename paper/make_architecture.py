@@ -69,7 +69,7 @@ def main() -> None:
     box(ax, CX, 0.46, CW, 0.42, CHANNEL_FILL, CHANNEL_EDGE)
     text(ax, CX + CW / 2, 0.835, "Translation", FS_TITLE, bold=True)
     text(ax, CX + CW / 2, 0.785, "channel", FS_TITLE, bold=True)
-    for i, r in enumerate(["none", "MT1: NLLB", "MT2: Hy-MT2", "round trip"]):
+    for i, r in enumerate(["none", "MT1: NLLB", "MT2: Mistral", "round trip"]):
         text(ax, CX + CW / 2, 0.72 - i * 0.065, r)
 
     a_edge, b_edge = left + AW, right  # only the message field crosses, in both directions

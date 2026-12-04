@@ -57,4 +57,5 @@ class Channel:
             ms=ms,
             numbers_missing=missing,
             numbers_extra=extra,
+            truncated=bool(res.meta.get("truncated")),
         )

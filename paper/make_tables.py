@@ -28,7 +28,7 @@ ISSUES = {
     "communique": ("Statement on 1929 treaty", "recognizes rights / acknowledges use / takes note / "
                                                "equitable use / no reference"),
 }
-CHANNEL = {"none": "none", "MT1": "MT1 (NLLB)", "MT2": "MT2 (Hy-MT2)"}
+CHANNEL = {"none": "none", "MT1": "MT1 (NLLB)", "MT2": "MT2 (Mistral)"}
 
 
 def issues_table(scenario: Scenario) -> str:

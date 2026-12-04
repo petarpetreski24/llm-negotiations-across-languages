@@ -16,6 +16,7 @@ class RoundTripTranslator:
             raise ValueError("round trip expects the same source and target language")
         there = self.inner.translate(text, src, self.pivot)
         back = self.inner.translate(there.text, self.pivot, src)
+        truncated = bool(there.meta.get("truncated") or back.meta.get("truncated"))
         return TranslationResult(
-            text=back.text, system=self.name, ms=there.ms + back.ms, meta={"pivot_text": there.text}
+            text=back.text, system=self.name, ms=there.ms + back.ms, meta={"pivot_text": there.text, "truncated": truncated}
         )

@@ -75,7 +75,8 @@ def run_negotiation(
                 model=agent.spec.model, instr_lang=agent.spec.instr_lang, dialog_lang=agent.spec.dialog_lang,
                 retrieved=turn.retrieved, prompt_sha=turn.prompt_sha, turn_message=turn.turn_message,
                 raw=turn.raw, output=out,
-                lang_detected=turn.lang_detected, retries=turn.retries, usage=turn.usage, ms=turn.ms,
+                lang_detected=turn.lang_detected, retries=turn.retries, retry_codes=turn.retry_codes,
+                soft_flag=turn.soft_flag, usage=turn.usage, ms=turn.ms,
                 comprehension=comprehension, channel=chan,
             )
         )

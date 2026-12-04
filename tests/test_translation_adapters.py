@@ -115,3 +115,31 @@ def test_channel_records_number_and_unit_changes():
     assert rec.numbers_missing == ["35 volume"] and rec.numbers_extra == ["35 money"]
     ok = Channel(ChannelSpec(mode="none"), {}).deliver("35 bcm", "en", "en")
     assert ok.numbers_missing == [] and ok.numbers_extra == []
+
+
+def _mt(content, finish="stop"):
+    def handler(request):
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": finish}]})
+
+    client = OpenAICompatClient("http://mt:8002/v1", "mistral", transport=httpx.MockTransport(handler))
+    return OpenAIMTTranslator(client, name="mistral-small-mt", temperature=0.0)
+
+
+def test_llm_translation_cut_off_by_the_token_cap_is_delivered_and_flagged():
+    from negmt.translation.roundtrip import RoundTripTranslator
+
+    assert not _mt("Мы согласны.").translate("We agree.", "en", "ru").meta["truncated"]
+    looping = _mt("Мы согласны, " * 50, finish="length")
+    res = looping.translate("We agree.", "en", "ru")
+    assert res.meta["truncated"] and res.text.startswith("Мы согласны")
+    rec = Channel(ChannelSpec(mode="mt", system="m"), {"m": looping}).deliver("We agree.", "en", "ru")
+    assert rec.truncated
+    rt = RoundTripTranslator(looping, "ru").translate("We agree.", "en", "en")
+    assert rt.meta["truncated"]
+
+
+def test_empty_llm_translation_fails_the_run_instead_of_delivering_nothing():
+    from negmt.translation.openai_mt import EmptyTranslation
+
+    with pytest.raises(EmptyTranslation):
+        _mt("  ").translate("We agree.", "en", "ru")

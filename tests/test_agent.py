@@ -3,7 +3,7 @@ import json
 import pytest
 
 from negmt.agent import Agent, AgentFailure
-from negmt.errors import InvalidReply
+from negmt.errors import SOFT, InvalidReply
 from negmt.llm.fake import ScriptedLLM
 from negmt.prompts import PlainPromptBuilder
 from negmt.schemas import AgentSpec
@@ -44,7 +44,7 @@ def test_valid_reply(scenario):
 def test_invalid_reply_is_retried(scenario, bad):
     agent, llm = make(scenario, [bad, reply()])
     turn = agent.act(1, None)
-    assert turn.retries == 1
+    assert turn.retries == 1 and len(turn.retry_codes) == 1 and turn.retry_codes[0] not in SOFT
     assert "invalid" in llm.calls[1][-1]["content"]
     assert len(agent.history) == 2  # failed attempt not kept
 
@@ -133,6 +133,7 @@ def test_a_repeated_message_is_retried_once_rephrased(scenario):
     agent.act(1, None)
     turn = agent.act(2, "Their message.")
     assert turn.retries == 1 and turn.output.message.startswith("A new wording")
+    assert turn.retry_codes == ["repeated_message"] and turn.soft_flag is None
 
 
 def test_soft_checks_never_fail_a_run(scenario):
@@ -140,6 +141,8 @@ def test_soft_checks_never_fail_a_run(scenario):
     agent.act(1, None)
     turn = agent.act(2, "Their message.")  # repeated on every attempt: retried, then taken as it is
     assert turn.retries == agent.max_retries and turn.output.message == SAME
+    assert turn.retry_codes == ["repeated_message"] * agent.max_retries
+    assert turn.soft_flag == "repeated_message"  # logged, so the summary can count what the retries did not fix
 
 
 def test_accepting_may_repeat_earlier_wording(scenario):
@@ -153,5 +156,6 @@ def test_all_null_understood_offer_after_the_other_side_spoke_is_retried(scenari
     agent, _ = make(scenario, [reply(), reply(their_offer_as_understood=understood)])
     turn = agent.act(1, "Our offer: three years, 25 billion cubic metres ...")
     assert turn.retries == 1 and turn.output.their_offer_as_understood == understood
+    assert turn.retry_codes == ["nothing_understood"]
     agent2, _ = make(scenario, [reply()])
     assert agent2.act(1, None).retries == 0  # opening turn: nothing to understand yet

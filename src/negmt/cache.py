@@ -36,7 +36,9 @@ class ResponseCache:
 
 
 class CachedLLM:
-    """Wraps any LLM client. The key covers model, prompts, schema, seed and temperature.
+    """Wraps any LLM client. The key covers model, prompts, schema, seed and temperature, plus the client's
+    other settings if it reports them (served model, sampling, JSON mode, token cap, extra switches), so a changed
+    configs/models.yaml never replays replies made under the old settings.
 
     Because the seed is part of the key, each run (which has its own seed) gets its own
     responses; replaying the same run returns exactly the same negotiation.
@@ -46,12 +48,14 @@ class CachedLLM:
         self.inner = inner
         self.cache = cache
         self.model = inner.model
+        self.settings = getattr(inner, "settings", None)
         self.hits = 0
         self.misses = 0
 
     def generate(self, system, messages, schema, *, seed=None, temperature=None) -> LLMResponse:
+        extra = {"settings": self.settings} if self.settings else {}
         key = cache_key(model=self.model, system=system, messages=messages, schema=schema, seed=seed,
-                        temperature=temperature)
+                        temperature=temperature, **extra)
         hit = self.cache.get(key)
         if hit is not None:
             self.hits += 1

@@ -1,15 +1,16 @@
 # A/A check: cell C1 (English-English round trip) with the identity translator, so the channel is
 # present but changes nothing. Outcome rates must match plain A1 from the pilot (same models,
-# same retrieval), within the pilot's confidence intervals.
+# same retrieval), within the pilot's confidence intervals (gate G7: python -m negmt.summary logs/pilot --aa logs/aa-test).
+# PROPOSED line-up, NOT CONFIRMED (see pilot.yaml). 10 repetitions x 2 pairings x 2 negotiators = 40 runs, about 40 minutes.
 id: aa-test
-model: [qwen3.8-27b, gemma-4-31b]
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
 reps: 10
 cells: [C1]
 persona_pairings: [P1, P2]
 max_rounds: 10
 temperature: 0.7
 mt_systems: {MT1: identity, MT2: identity}
-retrieval: {embedder: bge-m3}
-concurrency: 48
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
 log_dir: logs/aa-test
 cache_dir: cache

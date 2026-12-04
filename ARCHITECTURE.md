@@ -5,6 +5,30 @@ This is the companion to [PLAN.md](PLAN.md), which covers the study design. This
 > **The model choices are PROPOSED, NOT CONFIRMED** until FINKI gives us a slot and the pilot gates (PLAN.md §14) have passed. The software does not depend on them: any model served through an OpenAI-compatible API can be swapped in by editing `configs/models.yaml`.
 >
 > **v3 (28 Nov):** the whole pipeline ran end to end on the laptop with free stand-in models (12 negotiations). The figures marked *measured* come from those runs, from the real models' tokenizers and configuration files, or from Hugging Face.
+>
+> **v4 (4 Dec): FINKI's hosted models.** FINKI gave us an API key instead of GPUs, so the study now runs as described in §0 below. The GPU sections that follow (§3–§4 and the SLURM scripts) describe the original plan and stay valid if GPUs become available.
+
+## 0. Since 4 Dec: where everything runs
+
+| Part | Model | Where | How the runner reaches it |
+|---|---|---|---|
+| Negotiator 1 | `qwen3.8-flash-next` | FINKI, LiteLLM in front of vLLM (`vllm.finki.ukim.mk`) | HTTPS, key in `.env` (`FINKI_LLM_*`) |
+| Negotiator 2, error judge | `gemma4-26b-a4b` | same | same; `schema_style: json_mode` (see below) |
+| MT2 | `mistral-small-3.2-24b` (`mistral-small-mt`) | same | same; temperature 0, the plain "output only the translation" prompt |
+| MT1 | NLLB-200-distilled-600M, CTranslate2 int8 | the laptop's CPU, `infra/mt_service.py --ct2` on :8003 | HTTP on localhost |
+| Retrieval | BGE-M3 (`bge-m3-local`) | the laptop's CPU, inside the runner | in-process |
+| Quality estimate | CometKiwi | the laptop's CPU, in `.venv-qe` | subprocess |
+
+What the hosted setup changed in the software (all tested):
+- **Key limits:** 10 parallel requests, 100 per minute, 100,000 tokens per minute for all three models together. Experiments use `concurrency: 8` (one request in flight per negotiation), and the client waits out HTTP 429 instead of failing.
+- **Gemma and JSON:** under the strict schema grammar Gemma loops on whitespace, so it gets plain JSON mode and the field list from the prompt; the agent validates every reply anyway. The judge now states its JSON schema in the prompt and rejects replies that do not follow it.
+- **Determinism:** with a fixed seed, Qwen and Mistral repeat a reply exactly; Gemma does not. Replays therefore come from the response cache and the logs, never from re-asking the model. The cache key includes the client's settings (served model, sampling, JSON mode, token cap, extra switches), so a changed `configs/models.yaml` never replays old replies.
+- **Soft checks** (agent): a near-verbatim repeat of the agent's own last message, or an understood offer that is null on every issue after the other side has spoken, is re-asked; on the last attempt the reply is taken as it is, so these never fail a run. Each turn logs why each attempt was rejected (`retry_codes`) and any soft problem left in the reply taken (`soft_flag`), so gate G1 counts only format failures.
+- **Translations:** an LLM translation stopped by the token cap is delivered as produced and flagged (`channel.truncated`); an empty one fails the run, which is then redone.
+- **Run order:** repetition first, then cell, pairing and model, so a stopped experiment leaves a balanced sample and the NLLB-heavy cells (B2, C1) are spread over the whole run. NLLB takes ~3 s per message when the laptop is otherwise idle and serves one request at a time.
+- **Gates:** `python -m negmt.summary logs/pilot --aa logs/aa-test` prints the totals per negotiator and gates G1–G7 and G9 (PLAN.md §14).
+- **Back-translation:** each MT system checks the other (NLLB's output is back-translated by Mistral, Mistral's by NLLB).
+- **Results live on the laptop:** `logs/` and `cache/` are not in git, so copy them somewhere safe after every session.
 
 ## 1. In one paragraph
 
@@ -183,11 +207,12 @@ On failure, the agent is re-asked with the error, at most twice. After that the 
   {"type": "turn", "run_id": "main/qwen3.8-27b/B3-swap/P2/017", "turn": 7, "round": 4, "speaker": "veskaria",
    "model": "qwen3.8-27b", "instr_lang": "ru", "dialog_lang": "ru", "retrieved": ["veskaria/02-hydrology-study#c1"],
    "prompt_sha": "…", "turn_message": "…what the agent was shown this turn…", "raw": "…", "output": {…},
-   "lang_detected": "ru", "retries": 0, "usage": {"input_tokens": 6120, "output_tokens": 402}, "ms": 2140,
+   "lang_detected": "ru", "retries": 1, "retry_codes": ["repeated_message"], "soft_flag": null,
+   "usage": {"input_tokens": 6120, "output_tokens": 402}, "ms": 2140,
    "comprehension": {"correct": 5, "wrong": 1, "missing": 0},
    "channel": {"mode": "mt", "system": "hy-mt2-7b", "src": "ru", "tgt": "en",
                "source_text": "…", "delivered_text": "…", "pivot_text": null, "ms": 840,
-               "numbers_missing": ["35 volume"], "numbers_extra": ["35 money"]}}
+               "numbers_missing": ["35 volume"], "numbers_extra": ["35 money"], "truncated": false}}
   ```
 
 - **Last line, the outcome:**

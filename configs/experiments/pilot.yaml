@@ -1,15 +1,20 @@
-# Pilot (Thu 3 - Fri 4 Dec): calibrate the walk-away values, choose the main negotiator, measure speed.
-# 9 cell variants x 2 pairings x 10 repetitions x 2 negotiators = 360 runs.
-# The go/no-go gates are in PLAN.md §14; read them off with: python -m negmt.summary logs/pilot
+# Pilot: calibrate the walk-away values, choose the main negotiator, measure speed.
+# PROPOSED line-up, NOT CONFIRMED: FINKI's hosted models (LiteLLM at vllm.finki.ukim.mk, key in .env) for the
+# negotiators and MT2; NLLB-200-distilled-600M (CTranslate2 int8 service) and BGE-M3 on the laptop's CPU.
+# 9 cell variants x 2 pairings x 10 repetitions x 2 negotiators = 360 runs, about 5-6 hours at the key's limit.
+# Start the NLLB service first (infra/local/README.md), check, run, then read the gates (PLAN.md §14):
+#   python -m negmt.runner configs/experiments/pilot.yaml --check
+#   python -m negmt.runner configs/experiments/pilot.yaml
+#   python -m negmt.summary logs/pilot --aa logs/aa-test
 id: pilot
-model: [qwen3.8-27b, gemma-4-31b]
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
 reps: 10
 cells: [A1, A2, B1, B2, B3, C1]
 persona_pairings: [P1, P2]
 max_rounds: 10
 temperature: 0.7
-mt_systems: {MT1: nllb-200-3.3b, MT2: hy-mt2-7b}
-retrieval: {embedder: bge-m3}
-concurrency: 48
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8      # one request in flight per negotiation; the key allows 10 in parallel
 log_dir: logs/pilot
 cache_dir: cache

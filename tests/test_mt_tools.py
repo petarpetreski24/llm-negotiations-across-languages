@@ -135,6 +135,16 @@ def test_compare_and_verdict(probe):
     assert "no CometKiwi" in mtcompare.verdict(summary.drop(columns="cometkiwi"), "hy-mt2-7b", "translategemma-27b")
 
 
+def test_nllb_is_a_reference_not_a_challenger():
+    # hosted line-up (4 Dec): Mistral is MT2 and the only LLM translator; NLLB-600M is MT1, compared for reference
+    summary = pd.DataFrame([{"system": "mistral-small-mt", "direction": "en->ru", "number_errors": 1, "cometkiwi": 0.84},
+                            {"system": "nllb-200-600m", "direction": "en->ru", "number_errors": 4, "cometkiwi": 0.80}])
+    v = mtcompare.verdict(summary, "mistral-small-mt", "nllb-200-600m")
+    assert "is the stronger system" in v and "NOT" not in v and "+0.040" in v
+    summary.loc[1, "cometkiwi"] = 0.86  # NLLB scores higher: the weaker/stronger framing is in doubt
+    assert "NOT clearly the stronger" in mtcompare.verdict(summary, "mistral-small-mt", "nllb-200-600m")
+
+
 def test_sample_messages_from_logs():
     logs = ROOT / "logs" / "smoke-local"
     if not logs.exists():

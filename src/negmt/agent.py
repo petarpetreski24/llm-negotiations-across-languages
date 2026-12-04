@@ -38,6 +38,8 @@ class AgentTurn:
     prompt_sha: str
     turn_message: str = ""
     retrieved: list[str] = field(default_factory=list)
+    retry_codes: list[str] = field(default_factory=list)  # why each rejected attempt was rejected, in order
+    soft_flag: Optional[str] = None  # a soft check that the reply taken on the last attempt still failed
 
 
 class Agent:
@@ -86,17 +88,21 @@ class Agent:
         usage = Usage()
         t0 = time.perf_counter()
         last_error = ""
+        codes: list[str] = []
         for attempt in range(self.max_retries + 1):
             resp = self.llm.generate(self.system, messages, self.schema, seed=self.seed, temperature=self.temperature)
             usage.input_tokens += resp.input_tokens
             usage.output_tokens += resp.output_tokens
             usage.usd += resp.usd
+            soft = None
             try:
                 out = self.validate(resp.text)
-                if attempt < self.max_retries:  # soft checks: on the last attempt the reply is taken as it is
-                    self.soft_check(out, incoming)
+                soft = self.soft_problem(out, incoming)
+                if soft is not None and attempt < self.max_retries:  # on the last attempt the reply is taken as it is
+                    raise soft
             except InvalidReply as err:
                 last_error = str(err)
+                codes.append(err.code)
                 messages = messages + [
                     {"role": "assistant", "content": resp.text},
                     {"role": "user", "content": self.prompts.retry_message(self.spec, err)},
@@ -116,21 +122,25 @@ class Agent:
                 prompt_sha=_sha(self.system, messages),
                 turn_message=turn_msg,
                 retrieved=[cid for cid, _ in retrieved],
+                retry_codes=codes,
+                soft_flag=soft.code if soft is not None else None,
             )
         raise AgentFailure(f"{self.spec.role}: no valid reply after {self.max_retries + 1} attempts: {last_error}")
 
     REPEAT_SIMILARITY = 0.9
 
-    def soft_check(self, out: AgentOutput, incoming: Optional[str]) -> None:
+    def soft_problem(self, out: AgentOutput, incoming: Optional[str]) -> Optional[InvalidReply]:
         """Checks worth a retry but not a failed run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times
         in a stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
-        Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words)."""
+        Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words).
+        Returns the problem instead of raising it, so the turn can log one that the last attempt still has."""
         if out.decision == "continue" and self.last_message and len(out.message.split()) >= 20:
             ratio = difflib.SequenceMatcher(None, self.last_message, out.message).ratio()
             if ratio >= self.REPEAT_SIMILARITY:
-                raise InvalidReply("repeated_message", similarity=round(ratio, 2))
+                return InvalidReply("repeated_message", similarity=round(ratio, 2))
         if incoming and all(v is None for v in out.their_offer_as_understood.values()):
-            raise InvalidReply("nothing_understood")
+            return InvalidReply("nothing_understood")
+        return None
 
     def validate(self, raw: str) -> AgentOutput:
         """Parse and check one reply; raises InvalidReply (a ValueError) with a code."""

@@ -11,7 +11,8 @@ So the same experiment runs in three places, and only names and URLs change:
 |---|---|---|---|---|---|
 | Laptop (free, CPU) | `local-small`: Qwen3-4B-Instruct (GGUF) on llama.cpp's `llama-server` | `nllb-200-600m` (distilled NLLB) | `local-small-mt`: the same small model with the Hy-MT prompt | `bge-m3-local` | `smoke-local.yaml` (7 runs) or `smoke-local-llm.yaml` (5 runs, chat model only) |
 | Hosted API (optional, dev only) | `remote-dev`: any OpenAI-compatible provider, set in `.env` | as above | as above | `bge-m3` | copy `smoke-local.yaml`, set `model: remote-dev` |
-| FINKI (the study) | `qwen3.8-27b`, `gemma-4-31b` on vLLM | `nllb-200-3.3b` | `hy-mt2-7b` | `bge-m3` | `smoke-finki.yaml`, `pilot.yaml`, `aa-test.yaml`, `main.yaml` |
+| FINKI's hosted models (the study since 4 Dec) | `qwen3.8-flash-next`, `gemma4-26b-a4b` through FINKI's LiteLLM | `nllb-200-600m` (CTranslate2 int8, laptop) | `mistral-small-mt` | `bge-m3-local` | `smoke-finki-api*.yaml`, `pilot.yaml`, `aa-test.yaml`, `main.yaml` |
+| FINKI GPUs (the v4 plan) | `qwen3.8-27b`, `gemma-4-31b` on vLLM | `nllb-200-3.3b` | `hy-mt2-7b` | `bge-m3` | `smoke-finki.yaml` (and the study configs with the GPU names) |
 
 The laptop stand-ins test the plumbing only. Their results are not part of the study.
 
@@ -130,6 +131,37 @@ What the first run exposed, and the fixes (same 12 runs repeated as `smoke-finki
 | replies valid at the first try | 97.7% | 100% | 96.3% (7 soft-check retries) |
 
 The illusory agreement in run 2 was not a translation error: the sender's message named monitoring option 3 while its own JSON offer said option 2. The judge's offer extraction is what separates such sender inconsistencies from translation errors.
+
+## Running the pilot (ready 4 Dec, not started)
+
+Start the NLLB service (above), keep the laptop plugged in and awake, then:
+
+```powershell
+.venv\Scripts\python.exe -m negmt.runner configs\experiments\pilot.yaml --check
+```
+
+```powershell
+.venv\Scripts\python.exe -m negmt.runner configs\experiments\pilot.yaml
+```
+
+```powershell
+.venv\Scripts\python.exe -m negmt.runner configs\experiments\aa-test.yaml
+```
+
+```powershell
+.venv\Scripts\python.exe -m negmt.summary logs\pilot --aa logs\aa-test
+```
+
+- Runs go repetition by repetition (every cell, pairing and model, then the next repetition), so stopping early leaves a balanced sample; a restart skips every finished run.
+- The summary prints the totals per negotiator and gates G1–G7 and G9. G8: `python -m negmt.mtcompare logs\pilot --systems mistral-small-mt nllb-200-600m --cometkiwi --out analysis\out\g8`.
+- After the pilot, copy `logs\` and `cache\` somewhere safe: they are not in git.
+
+What the pre-pilot check on 4 Dec found and fixed:
+- G1 would have counted soft-check retries as format failures (Qwen was at exactly 95.0% in run 3 because of them): every turn now logs why each attempt was rejected.
+- The judge, with Gemma in JSON mode, answered with its own field names and the label tables crashed: the judge now states its schema in the prompt and rejects replies that do not follow it (4 of 4 messages labelled, 6 of 6 offers extracted afterwards).
+- An LLM translation cut off by the token cap would have been delivered silently: it is now flagged (the cap for Mistral is 2,048 tokens, ~5x the longest message), and an empty translation fails the run so it is redone.
+- The cache key did not include sampling or JSON-mode settings: it does now.
+- Misreads: 86% of them are nulls ("not made clear in the latest message", which the prompt allows); about 1% of all readings are wrong values. The summary shows both.
 
 ## Switching to stronger models later
 

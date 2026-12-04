@@ -10,6 +10,10 @@ formulas in configs/mt_probe.yaml stay apart. The verdict follows PLAN.md §14, 
 system (incumbent MT2) stays unless a challenger is at least 0.02 CometKiwi better with no more
 number errors (NLLB can be listed for reference; it is MT1 either way). Without CometKiwi the
 verdict is left to the reader.
+
+With FINKI's hosted models (since 4 Dec 2026) Mistral Small 3.2 is the only LLM translator available, so G8 is
+`--systems mistral-small-mt nllb-200-600m --cometkiwi`: NLLB is MT1 and only a reference, and the verdict says
+whether MT2 is the stronger system, as the design (PLAN.md §6) assumes.
 """
 
 from __future__ import annotations
@@ -105,6 +109,12 @@ def verdict(summary: pd.DataFrame, incumbent: str, challenger: str) -> str:
     s = summary.groupby("system").agg(cometkiwi=("cometkiwi", "mean"), number_errors=("number_errors", "sum"))
     gain = s.loc[challenger, "cometkiwi"] - s.loc[incumbent, "cometkiwi"]
     more_errors = s.loc[challenger, "number_errors"] > s.loc[incumbent, "number_errors"]
+    if challenger.startswith("nllb"):  # MT1, listed for reference: the design needs MT2 to be the stronger system
+        errors = f"number errors {s.loc[incumbent, 'number_errors']} vs {s.loc[challenger, 'number_errors']}"
+        stronger = gain < 0 and s.loc[incumbent, "number_errors"] <= s.loc[challenger, "number_errors"]
+        return (f"{incumbent} vs MT1 {challenger}: CometKiwi {-gain:+.3f}, {errors}; " +
+                ("MT2 is the stronger system, as the design assumes" if stronger else
+                 "MT2 is NOT clearly the stronger system: revisit the weaker/stronger framing (PLAN.md §6)"))
     if gain >= MARGIN and not more_errors:
         return f"switch MT2 to {challenger} (CometKiwi +{gain:.3f}, number errors not higher)"
     return f"keep {incumbent} (challenger CometKiwi {gain:+.3f}, number errors {'higher' if more_errors else 'not higher'})"

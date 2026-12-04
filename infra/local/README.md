@@ -132,6 +132,8 @@ What the first run exposed, and the fixes (same 12 runs repeated as `smoke-finki
 
 The illusory agreement in run 2 was not a translation error: the sender's message named monitoring option 3 while its own JSON offer said option 2. The judge's offer extraction is what separates such sender inconsistencies from translation errors.
 
+Fourth run after the pre-pilot fixes, `smoke-finki-api4` (5 Dec; the pilot's six cells, Hawk-Dove, both negotiators, 18 runs, 15 minutes): 0 crashes, 0 errors; 14 deals and 4 walk-aways, 3 of them leaving an offer better than walking away (persona-driven refusals over the treaty wording, and one miscounted score); first-try validity 97.9% (Gemma) and 100% (Qwen), with 10 soft-check retries for repeated messages (2 left after the last attempt); every message and plan in the right language; 2 matches for "translation" were "interpreted" in another sense; 18 of 116 translations changed a number or unit, almost all NLLB-600M with Qwen's "BCM" (copied, or rendered as "billion dollars"); no translation hit the token cap; ~58,000 tokens per negotiation, projecting the main grid at ~25 hours.
+
 ## Running the pilot (ready 4 Dec, not started)
 
 Start the NLLB service (above), keep the laptop plugged in and awake, then:

@@ -1,0 +1,16 @@
+# Fourth smoke run (5 Dec), after the pre-pilot fixes (retry codes, judge schema, translation flags, run order):
+# the pilot's six cells (B cells with role swaps), Hawk-Dove pairing, both negotiators = 18 runs.
+# PROPOSED line-up, NOT CONFIRMED (see pilot.yaml).
+#   python -m negmt.runner configs/experiments/smoke-finki-api4.yaml
+id: smoke-finki-api4
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: [A1, A2, B1, B2, B3, C1]
+persona_pairings: [P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/smoke-finki-api4
+cache_dir: cache

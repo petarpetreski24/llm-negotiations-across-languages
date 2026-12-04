@@ -26,6 +26,27 @@ models:
     extra_body: {chat_template_kwargs: {enable_thinking: false}}
     max_tokens: 1024
 
+  # ---- FINKI's hosted models (LiteLLM in front of vLLM at vllm.finki.ukim.mk, given 4 Dec 2026) ----
+  # PROPOSED line-up if FINKI cannot give us GPUs, NOT CONFIRMED. The key and URL live only in .env.
+  # Qwen and Gemma think by default; the chat_template_kwargs switch passes through LiteLLM (probed 4 Dec).
+  qwen3.8-flash-next:                # negotiator 1; second judge
+    kind: openai_compat
+    served_name: qwen3.8-flash-next
+    base_url_env: FINKI_LLM_BASE_URL
+    api_key_env: FINKI_LLM_API_KEY
+    sampling: {top_p: 0.8, top_k: 20, min_p: 0.0, presence_penalty: 1.5}   # Qwen non-thinking defaults
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+    max_tokens: 1024
+
+  gemma4-26b-a4b:                    # negotiator 2; translation-error judge
+    kind: openai_compat
+    served_name: gemma4-26b-a4b
+    base_url_env: FINKI_LLM_BASE_URL
+    api_key_env: FINKI_LLM_API_KEY
+    schema_style: json_mode          # strict schema grammar: 4-6 of 6 replies looped on whitespace to the token cap (4 Dec)
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+    max_tokens: 1024
+
   # ---- development stand-ins (not part of the study) ----
   # The code only needs an OpenAI-compatible endpoint, so the same experiment runs against any of these.
   local-small:                       # laptop CPU: llama.cpp server (infra/local/README.md), ~4B model in GGUF
@@ -68,6 +89,14 @@ translators:
     temperature: 0.7
     max_tokens: 1024                             # card allows 4096; our messages are ~150 words
     prompt_style: hy-mt2                         # the card's "Default Translation" template (translation/openai_mt.py)
+  mistral-small-mt:                              # MT2 if FINKI's hosted models are used (PROPOSED): general LLM as translator
+    kind: openai_mt
+    served_name: mistral-small-3.2-24b           # no thinking mode; rejects chat_template_kwargs, so none is sent
+    base_url_env: FINKI_LLM_BASE_URL
+    api_key_env: FINKI_LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 1024
+    prompt_style: hy-mt2                         # plain "translate into X, output only the translation" prompt
   # ---- development stand-ins ----
   nllb-200-600m:                                 # MT1 stand-in: same service, distilled model on the laptop CPU
     kind: nllb_service

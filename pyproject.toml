@@ -21,7 +21,7 @@ review = ["openpyxl>=3.1"]
 # translation models in this process: the NLLB service, the TranslateGemma prompt renderer, Opus-MT for the
 # review. Laptop: install the CPU build of PyTorch first (pip install torch --index-url
 # https://download.pytorch.org/whl/cpu); on FINKI the default PyPI build has CUDA. Tested with transformers 5.24.
-localmt = ["transformers>=4.57", "sentencepiece>=0.2", "sacremoses>=0.1"]
+localmt = ["transformers>=4.57", "sentencepiece>=0.2", "sacremoses>=0.1", "ctranslate2>=4.5"]
 # BGE-M3 retrieval (tested with sentence-transformers 6.3)
 retrieval = ["sentence-transformers>=5.0"]
 # analysis: python -m negmt.analysis / backtranslate / mtcompare (CometKiwi also needs unbabel-comet)

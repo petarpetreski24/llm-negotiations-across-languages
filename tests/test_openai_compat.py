@@ -83,3 +83,31 @@ def test_llama_cpp_schema_style():
     assert seen["response_format"] == {"type": "json_object", "schema": {"type": "object"}}
     with pytest.raises(ValueError):
         client(handler, schema_style="xml")
+
+
+def test_json_mode_asks_only_for_valid_json():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return ok("{}")
+
+    client(handler, schema_style="json_mode").generate("S", [], {"type": "object"})
+    assert seen["response_format"] == {"type": "json_object"}
+
+
+def test_rate_limit_is_waited_out_not_counted_as_a_failure():
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json={"error": "Rate limit exceeded"}) if len(calls) <= 6 else ok('{"a": 1}')
+
+    c = client(handler, max_retries=1, rate_limit_wait=0)
+    assert c.generate("S", [], {}).text == '{"a": 1}' and len(calls) == 7
+
+    calls.clear()
+    with pytest.raises(LLMServerError):  # past the allowed waits, 429 counts as an ordinary retryable failure
+        client(lambda r: (calls.append(1), httpx.Response(429))[1], max_retries=1, rate_limit_wait=0,
+               rate_limit_waits=2).generate("S", [], {})
+    assert len(calls) == 4  # 2 waits + 2 attempts

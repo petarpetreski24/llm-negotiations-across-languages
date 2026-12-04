@@ -59,6 +59,40 @@ class NLLB:
         return "\n".join(rebuilt), len(sentences)
 
 
+class NLLBCT2(NLLB):
+    """The same model converted to CTranslate2 (int8 on CPU): ~3-4x faster on a laptop, same splitting and beam size.
+
+    Convert once:  ct2-transformers-converter --model <hf folder> --output_dir <ct2 folder> --quantization int8
+    """
+
+    def __init__(self, model_dir: str, tokenizer: str, device: str = "cpu", max_new_tokens: int = 256,
+                 num_beams: int = 4, compute_type: str = "int8", threads: int = 0):
+        import ctranslate2
+        from transformers import AutoTokenizer
+
+        self.model_name = model_dir
+        self.max_new_tokens = max_new_tokens
+        self.num_beams = num_beams
+        self.tok = AutoTokenizer.from_pretrained(tokenizer)
+        self.model = ctranslate2.Translator(model_dir, device=device, compute_type=compute_type, intra_threads=threads)
+        self.lock = threading.Lock()
+
+    def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
+        paragraphs = [p for p in text.split("\n")]
+        sentences = [s for p in paragraphs for s in split_sentences(p)]
+        if not sentences:
+            return text, 0
+        with self.lock:
+            self.tok.src_lang = CODES[src]
+            tokens = [self.tok.convert_ids_to_tokens(self.tok.encode(s, truncation=True, max_length=512)) for s in sentences]
+            res = self.model.translate_batch(tokens, target_prefix=[[CODES[tgt]]] * len(tokens), beam_size=self.num_beams,
+                                             max_decoding_length=self.max_new_tokens)
+            done = iter(self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True)
+                        for r in res)
+        rebuilt = [" ".join(next(done) for _ in split_sentences(p)) for p in paragraphs]
+        return "\n".join(rebuilt), len(sentences)
+
+
 def make_handler(engine: NLLB):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, payload: dict) -> None:
@@ -105,8 +139,10 @@ def main() -> None:
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8003)
+    ap.add_argument("--ct2", metavar="DIR", help="use this CTranslate2 conversion of --model (tokenizer from --model)")
+    ap.add_argument("--threads", type=int, default=0, help="CTranslate2 CPU threads (0 = default)")
     args = ap.parse_args()
-    engine = NLLB(args.model, args.device)
+    engine = NLLBCT2(args.ct2, args.model, args.device, threads=args.threads) if args.ct2 else NLLB(args.model, args.device)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
     print(f"NLLB service ready on http://{args.host}:{args.port} with {args.model}", flush=True)
     server.serve_forever()

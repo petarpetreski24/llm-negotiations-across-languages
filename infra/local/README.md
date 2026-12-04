@@ -92,6 +92,32 @@ Then compare it with the stand-ins on the smoke messages and the statement formu
 .venv\Scripts\python.exe -m negmt.mtcompare logs\smoke-local --systems hy-mt2-7b-gguf nllb-200-600m local-small-mt --n 10 --out analysis\out\g8-laptop
 ```
 
+## FINKI's hosted models from this laptop (since 4 Dec 2026)
+
+FINKI gave us a LiteLLM key for three models on `vllm.finki.ukim.mk`: `qwen3.8-flash-next`, `gemma4-26b-a4b`, `mistral-small-3.2-24b`. Put `FINKI_LLM_BASE_URL` and `FINKI_LLM_API_KEY` in `.env` (template in `.env.example`). The negotiators and Mistral (MT2, as a translator) run there; NLLB, BGE-M3 and CometKiwi run on this laptop.
+
+What the probes on 4 Dec showed:
+- **Key limits:** 10 parallel requests, 100 requests per minute, **100,000 tokens per minute** (prompt plus output, all three models together). Tokens per minute is the binding limit: one negotiation is ~110,000 tokens, so about one negotiation per minute. The client waits out HTTP 429 instead of failing.
+- **Thinking:** Qwen and Gemma think by default; `chat_template_kwargs: {enable_thinking: false}` passes through LiteLLM and turns it off. Mistral has no thinking mode and rejects that parameter.
+- **Structured output:** the JSON schema is enforced for all three (checked with an enum the model could not otherwise satisfy). Gemma, however, loops on whitespace inside the grammar (4–6 of 6 replies ran to the token cap), so it uses `schema_style: json_mode`; plain JSON mode gave 8/8 valid replies, and the runner validates every reply anyway.
+- **Speed:** Qwen ~10–25 s per reply, Gemma ~8–10 s, Mistral ~3 s per message translation with 4 in parallel.
+
+**NLLB on this CPU:** the PyTorch service takes ~19 s per 82-word message. Converted to CTranslate2 int8 it takes ~8 s, with the same splitting and beam size (outputs differ only in wording; checked on 4 messages). Convert once, then serve:
+
+```powershell
+.venv\Scripts\ct2-transformers-converter.exe --model models\nllb-200-distilled-600M --output_dir models\nllb-200-distilled-600M-ct2-int8 --quantization int8
+```
+
+```powershell
+.venv\Scripts\python.exe infra\mt_service.py --model models\nllb-200-distilled-600M --ct2 models\nllb-200-distilled-600M-ct2-int8 --port 8003
+```
+
+First real run: `configs/experiments/smoke-finki-api.yaml` (4 Dec, 12 runs: A2, B2, B3 with role swaps, C1; both negotiators):
+- 0 crashes, 11 deals and 1 timeout; 97.7% of replies valid at the first try (4 retries in 171 replies); every message and plan in the right language; 0 mentions of translation.
+- ~67,000 tokens per negotiation (62k prompt, 5k output), 5.8 minutes each, 12 runs in 13 minutes with 8 at once.
+- 67 of 142 translated messages changed a number or unit (mostly NLLB-600M): read these before the pilot.
+- Estimate at the key's limit: ~1.5 negotiations per minute, so the main grid (1,920 runs) takes ~22–30 h and the pilot ~4–5 h.
+
 ## Switching to stronger models later
 
 - **FINKI:** start the vLLM servers and the NLLB service with [infra/slurm/serve_models.sbatch](../slurm/serve_models.sbatch); the runner reads the `*_BASE_URL` variables from the job (or `.env` through an SSH tunnel). Start with `smoke-finki.yaml`.

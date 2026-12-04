@@ -2,7 +2,10 @@
 
 Structured output is requested with `response_format` (JSON schema), which vLLM enforces
 with guided decoding; llama.cpp's server wants the older `json_object` + `schema` form
-(`schema_style: json_object` in configs/models.yaml). Model-specific switches (e.g. Qwen's `chat_template_kwargs:
+(`schema_style: json_object` in configs/models.yaml). `schema_style: json_mode` asks only for valid JSON
+(the fields come from the prompt, and the runner validates and re-asks): Gemma 4 26B-A4B behind FINKI's
+LiteLLM loops on whitespace under the strict schema grammar (probed 4 Dec 2026). A hosted key's rate limit
+(HTTP 429) is waited out separately from the ordinary retries. Model-specific switches (e.g. Qwen's `chat_template_kwargs:
 {"enable_thinking": false}`) and sampling defaults come from configs/models.yaml.
 """
 
@@ -39,15 +42,19 @@ class OpenAICompatClient:
         timeout: float = 180.0,
         max_retries: int = 4,
         backoff: float = 2.0,
+        rate_limit_wait: float = 15.0,
+        rate_limit_waits: int = 20,
         transport: Optional[httpx.BaseTransport] = None,
     ):
+        self.rate_limit_wait = rate_limit_wait      # seconds; grows to 4x on repeated 429s (per-minute limits)
+        self.rate_limit_waits = rate_limit_waits    # 429s waited out per call before counting as failures
         self.base_url = base_url.rstrip("/")
         self.served_name = served_name
         self.model = model or served_name
         self.sampling = dict(sampling or {})
         self.extra_body = dict(extra_body or {})
         self.max_tokens = max_tokens
-        if schema_style not in ("json_schema", "json_object"):
+        if schema_style not in ("json_schema", "json_object", "json_mode"):
             raise ValueError(f"unknown schema_style {schema_style!r}")
         self.schema_style = schema_style
         self.max_retries = max_retries
@@ -73,9 +80,15 @@ class OpenAICompatClient:
 
         t0 = time.perf_counter()
         last: Exception | None = None
-        for attempt in range(self.max_retries + 1):
+        waits = 0
+        attempt = 0
+        while attempt <= self.max_retries:
             try:
                 r = self._http.post(f"{self.base_url}/{endpoint}", json=body)
+                if r.status_code == 429 and waits < self.rate_limit_waits:  # per-minute key limits: wait, don't fail
+                    waits += 1
+                    time.sleep(self.rate_limit_wait * min(waits, 4))
+                    continue
                 if r.status_code in _RETRY_STATUS:
                     raise LLMServerError(f"HTTP {r.status_code}: {r.text[:200]}")
                 if r.status_code >= 400:  # client errors are not retried
@@ -93,6 +106,7 @@ class OpenAICompatClient:
                 last = err
                 if attempt < self.max_retries:
                     time.sleep(self.backoff * (2**attempt))
+                attempt += 1
         raise LLMServerError(f"{self.model}: gave up after {self.max_retries + 1} attempts: {last}")
 
     # -- negotiator interface --
@@ -101,6 +115,8 @@ class OpenAICompatClient:
         full = [{"role": "system", "content": system}] + list(messages)
         if self.schema_style == "json_object":  # llama.cpp server: {"type": "json_object", "schema": ...}
             fmt = {"type": "json_object", "schema": schema}
+        elif self.schema_style == "json_mode":  # any valid JSON; the fields come from the prompt, the runner validates
+            fmt = {"type": "json_object"}
         else:  # vLLM and the OpenAI API
             fmt = {"type": "json_schema", "json_schema": {"name": "agent_output", "schema": schema, "strict": True}}
         text, usage, ms = self.chat(

@@ -114,3 +114,10 @@ def test_sections_already_shown_are_not_repeated(scenario):
     assert second.retrieved == ["a#c4"] and "A four." in second.turn_message and "A two." not in second.turn_message
     agent.retriever.hits = [("a#c4", "A four.")]
     assert agent.act(3, "Final?").retrieved == []
+
+
+def test_a_single_null_for_the_understood_offer_means_nothing_understood(scenario):
+    agent, _ = make(scenario, [reply(their_offer_as_understood=None)])
+    turn = agent.act(1, None)
+    assert turn.retries == 0
+    assert turn.output.their_offer_as_understood == {i: None for i in scenario.issue_ids}

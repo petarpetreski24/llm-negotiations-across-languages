@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from negmt.scenario import Scenario
 
@@ -55,6 +55,13 @@ class AgentOutput(BaseModel):
     decision: Decision
     accepted_terms: Optional[dict[str, int]] = None
     plan: str = ""
+
+    @field_validator("their_offer_as_understood", mode="before")
+    @classmethod
+    def _null_means_nothing_understood(cls, v):
+        # The prompt allows null "for all issues before they have spoken"; a model without the schema grammar
+        # (Gemma behind FINKI's LiteLLM) writes that as one null. Same meaning as every issue null.
+        return {} if v is None else v
 
 
 class ChannelRecord(BaseModel):

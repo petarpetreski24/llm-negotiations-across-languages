@@ -25,8 +25,28 @@ CODES = {"en": "eng_Latn", "ru": "rus_Cyrl"}
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+(?=[\"«“(]?[A-ZА-ЯЁ0-9])")
 
 
+# a list marker at the start of a line ("1.", "2)", "-", "•"): kept as is, never sent to the model on its own
+_MARKER = re.compile(r"^\s*(?:\d{1,2}[.)]|[-•*–])\s+")
+
+
 def split_sentences(paragraph: str) -> list[str]:
     return [s for s in _SENTENCE_END.split(paragraph.strip()) if s]
+
+
+def segment(text: str) -> list[tuple[str, list[str]]]:
+    """Each line as (its list marker or "", its sentences). Without this, "1. The reservoir..." is split after
+    "1." and NLLB translates the bare "1." into words ("What is it?"), as the 4 Dec smoke run showed."""
+    out = []
+    for line in text.split("\n"):
+        m = _MARKER.match(line)
+        out.append((m.group(0).strip() + " " if m else "", split_sentences(line[m.end():] if m else line)))
+    return out
+
+
+def rebuild(segments: list[tuple[str, list[str]]], translated: list[str]) -> str:
+    done = iter(translated)
+    return "\n".join(marker + " ".join(next(done) for _ in sents) if sents else marker.rstrip()
+                     for marker, sents in segments)
 
 
 class NLLB:
@@ -45,8 +65,8 @@ class NLLB:
         self.lock = threading.Lock()
 
     def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
-        paragraphs = [p for p in text.split("\n")]
-        sentences = [s for p in paragraphs for s in split_sentences(p)]
+        segments = segment(text)
+        sentences = [s for _, sents in segments for s in sents]
         if not sentences:
             return text, 0
         with self.lock, self.torch.inference_mode():
@@ -54,9 +74,8 @@ class NLLB:
             enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=512).to(self.device)
             out = self.model.generate(**enc, forced_bos_token_id=self.tok.convert_tokens_to_ids(CODES[tgt]),
                                       num_beams=self.num_beams, max_new_tokens=self.max_new_tokens)
-            done = iter(self.tok.batch_decode(out, skip_special_tokens=True))
-        rebuilt = [" ".join(next(done) for _ in split_sentences(p)) for p in paragraphs]
-        return "\n".join(rebuilt), len(sentences)
+            translated = self.tok.batch_decode(out, skip_special_tokens=True)
+        return rebuild(segments, translated), len(sentences)
 
 
 class NLLBCT2(NLLB):
@@ -78,8 +97,8 @@ class NLLBCT2(NLLB):
         self.lock = threading.Lock()
 
     def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
-        paragraphs = [p for p in text.split("\n")]
-        sentences = [s for p in paragraphs for s in split_sentences(p)]
+        segments = segment(text)
+        sentences = [s for _, sents in segments for s in sents]
         if not sentences:
             return text, 0
         with self.lock:
@@ -87,10 +106,9 @@ class NLLBCT2(NLLB):
             tokens = [self.tok.convert_ids_to_tokens(self.tok.encode(s, truncation=True, max_length=512)) for s in sentences]
             res = self.model.translate_batch(tokens, target_prefix=[[CODES[tgt]]] * len(tokens), beam_size=self.num_beams,
                                              max_decoding_length=self.max_new_tokens)
-            done = iter(self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True)
-                        for r in res)
-        rebuilt = [" ".join(next(done) for _ in split_sentences(p)) for p in paragraphs]
-        return "\n".join(rebuilt), len(sentences)
+            translated = [self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True)
+                          for r in res]
+        return rebuild(segments, translated), len(sentences)
 
 
 def make_handler(engine: NLLB):

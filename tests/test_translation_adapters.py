@@ -70,6 +70,16 @@ def test_sentence_splitting():
     assert mt_service.split_sentences("Мы предлагаем 35 млрд м³. Вы согласны?") == ["Мы предлагаем 35 млрд м³.", "Вы согласны?"]
 
 
+def test_list_markers_are_kept_out_of_translation():
+    text = "Our proposal:\n1. Fill in 3 years. Then review.\n2) 25 bcm.\n- Joint commission\n\nThank you."
+    segs = mt_service.segment(text)
+    assert segs == [("", ["Our proposal:"]), ("1. ", ["Fill in 3 years.", "Then review."]), ("2) ", ["25 bcm."]),
+                    ("- ", ["Joint commission"]), ("", []), ("", ["Thank you."])]
+    sentences = [s for _, ss in segs for s in ss]
+    assert mt_service.rebuild(segs, [s.upper() for s in sentences]) == \
+        "OUR PROPOSAL:\n1. FILL IN 3 YEARS. THEN REVIEW.\n2) 25 BCM.\n- JOINT COMMISSION\n\nTHANK YOU."
+
+
 class EchoEngine:
     model_name = "echo"
 

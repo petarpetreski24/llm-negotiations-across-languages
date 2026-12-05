@@ -5,6 +5,9 @@
 Per run: outcome, utilities, retries, misread offers, languages, number/unit flags.
 Totals, overall and per negotiator: reply validity, retry reasons, language compliance, outcome rates,
 missed deals, misreads per issue, number/unit errors in translations, tokens per reply and time per run.
+Misreads: a reading that differs from the other side's offer, null included ("not made clear", allowed by the
+prompt); "wrong_value_rate" counts only readings that name another option, "null_reading_rate" only the nulls.
+Number/unit changes are sorted by kind (textcheck.classify_changes); "unit_added" alone is not an error.
 Gates (PLAN.md §14) G1-G7 per negotiator, G9 for the whole grid; G7 needs the A/A folder (--aa).
 G8 (the MT2 check) is negmt.mtcompare. Number/unit flags are recomputed from the logged texts, so old logs
 get the current check. The real analysis lives in analysis/; this is for checking that a run went as expected.
@@ -13,6 +16,7 @@ get the current check. The real analysis lives in analysis/; this is for checkin
 from __future__ import annotations
 
 import json
+import math
 import statistics as st
 import sys
 from collections import Counter, defaultdict
@@ -23,11 +27,12 @@ from negmt import langcheck
 from negmt.errors import SOFT
 from negmt.logio import read_run
 from negmt.scenario import Scenario
-from negmt.textcheck import compare_quantities, talks_about_translation
+from negmt.textcheck import ERROR_KINDS, classify_changes, compare_quantities, talks_about_translation
 
 ROOT = Path(__file__).resolve().parents[2]
 
 MAIN_RUNS = 1920  # main grid, both negotiators (PLAN.md §7)
+PAUSE_SECONDS = 1800  # G9: a gap this long between two finished runs is a pause (a stopped session), not run time
 TOKENS_PER_MINUTE = 100_000  # the FINKI key's limit, prompt plus output, all models together (infra/local/README.md)
 
 
@@ -72,6 +77,7 @@ def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
                 issue_seen[issue] += 1
                 issue_wrong[issue] += understood.get(issue) != last_offer[other][issue]
                 c["not_made_clear"] += understood.get(issue) is None  # null: allowed by the prompt, still a misread
+                c["wrong_value"] += understood.get(issue) not in (None, last_offer[other][issue])
         last_offer[turn.speaker] = turn.output.my_offer
         ch = turn.channel
         if ch and ch.mode != "none":
@@ -80,7 +86,9 @@ def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
             seconds += ch.ms / 1000
             missing, extra = compare_quantities(ch.source_text, ch.src, ch.delivered_text, ch.tgt)
             if missing or extra:
-                flags.append({"missing": missing, "extra": extra})
+                flags.append({"missing": missing, "extra": extra, "kinds": dict(classify_changes(missing, extra))})
+            if "identity" in (ch.system or ""):  # the A/A channel must deliver every message unchanged (G7)
+                c["identity_changed"] += ch.delivered_text != ch.source_text
     missed = None
     if out.status in ("walk_away", "timeout") and turns:
         ender = turns[-1].speaker
@@ -131,10 +139,16 @@ def _totals(rows: list[dict[str, Any]], scenario: Scenario) -> dict[str, Any]:
         "mentions_translation": c["mentions_translation"],
         "misread_rate": round(sum(issue_wrong.values()) / max(1, sum(issue_seen.values())), 3),
         "misread_null_share": round(c["not_made_clear"] / max(1, sum(issue_wrong.values())), 3),
+        "wrong_value_rate": round(c["wrong_value"] / max(1, sum(issue_seen.values())), 3),
+        "null_reading_rate": round(c["not_made_clear"] / max(1, sum(issue_seen.values())), 3),
         "misread_by_issue": {i: f"{issue_wrong[i]}/{issue_seen[i]}" for i in scenario.issue_ids},
         "missed_deals": f"{sum(r['missed_deal'] for r in ended)}/{len(ended)}",
         "translated_messages": c["translated"],
         "translations_with_number_or_unit_change": sum(len(r["number_flags"]) for r in rows),
+        "translations_with_number_or_unit_error": sum(any(k in ERROR_KINDS for k in f["kinds"])
+                                                      for r in rows for f in r["number_flags"]),
+        "number_unit_changes_by_kind": dict(sum((Counter(f["kinds"]) for r in rows for f in r["number_flags"]),
+                                                Counter()).most_common()),
         "translations_cut_off_at_token_cap": c["translation_cut_off"],
         "tokens_per_reply": {lang: {"in_mean": round(st.mean(v)), "in_max": max(v), "out_mean": round(st.mean(tokens_out[lang]))}
                              for lang, v in sorted(tokens_in.items())},
@@ -185,17 +199,35 @@ def _deals(rows: Iterable[dict]) -> tuple[int, int]:
     return sum(r["status"] == "deal" for r in rows), len(rows)
 
 
+def newcombe(k1: int, n1: int, k2: int, n2: int) -> tuple[float, float]:
+    """95% interval for p1 - p2 from the two Wilson intervals (Newcombe 1998, method 10)."""
+    p1, p2 = k1 / n1, k2 / n2
+    (l1, u1), (l2, u2) = wilson(k1, n1), wilson(k2, n2)
+    d = p1 - p2
+    return d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
+
+
 def _aa_gate(a1: list[dict], aa: list[dict]) -> dict[str, Any]:
-    rule = "each agreement rate inside the other's 95% Wilson interval"
+    # Rule changed after the pilot (5 Dec). As first written, "each agreement rate inside the other's 95% Wilson
+    # interval" fails in 20-27% of comparisons between two identical conditions at 20 runs each (42% near a
+    # 90% rate; simulated), so it flagged chance: Qwen 11/20 vs 15/20 (Fisher p = 0.32), Gemma 20/20 vs 19/20.
+    # The difference's 95% interval fails in about 5%. The old verdict is still printed.
+    rule = ("the 95% interval of the difference in agreement rates contains 0 (Newcombe); "
+            "the identity channel delivers every message unchanged")
     k, n = _deals(a1)
     ka, na = _deals(aa)
     if not n or not na:
         return _gate("G7 A/A", "needs A1 runs and A/A logs (--aa)", None, rule)
     lo, hi = wilson(k, n)
     lo_a, hi_a = wilson(ka, na)
-    ok = lo_a <= k / n <= hi_a and lo <= ka / na <= hi
+    old = lo_a <= k / n <= hi_a and lo <= ka / na <= hi
+    d_lo, d_hi = newcombe(ka, na, k, n)
+    changed = sum(r["_counts"]["identity_changed"] for r in aa)
+    ok = d_lo <= 0 <= d_hi and changed == 0
     return _gate("G7 A/A", f"C1 identity {ka}/{na} = {ka / na:.0%} [{lo_a:.0%}, {hi_a:.0%}] vs "
-                 f"A1 {k}/{n} = {k / n:.0%} [{lo:.0%}, {hi:.0%}]", ok, rule)
+                 f"A1 {k}/{n} = {k / n:.0%} [{lo:.0%}, {hi:.0%}]; difference {ka / na - k / n:+.0%} "
+                 f"[{d_lo:+.0%}, {d_hi:+.0%}]; {changed} messages changed by the identity channel "
+                 f"(first rule, rates inside each other's intervals: {'pass' if old else 'fail'})", ok, rule)
 
 
 def gates(full: list[dict], scenario: Scenario, aa_full: Optional[list[dict]] = None) -> dict[str, list[dict]]:
@@ -226,8 +258,10 @@ def gates(full: list[dict], scenario: Scenario, aa_full: Optional[list[dict]] = 
                            "walking away", missed <= 0.25 * len(ended) if ended else None, "<= 25%"))
             read, wrong = sum(r["read"] for r in a1), sum(r["misread"] for r in a1)
             null = sum(r["_counts"]["not_made_clear"] for r in a1)
+            other = sum(r["_counts"]["wrong_value"] for r in a1)
             g.append(_gate("G6 comprehension", f"A1 misread {wrong}/{read} = {wrong / max(1, read):.1%} "
-                           f"({null} of them null: 'not made clear')", wrong <= 0.10 * read if read else None,
+                           f"({null} of them null: 'not made clear'; {other} another option)",
+                           wrong <= 0.10 * read if read else None,
                            "<= 10%; if not, the judge's offer extraction becomes the main measure"))
         else:
             g.append(_gate("G4-G6", "no A1 runs for this model", None, "need A1"))
@@ -240,17 +274,22 @@ def gates(full: list[dict], scenario: Scenario, aa_full: Optional[list[dict]] = 
 
 
 def speed(full: list[dict], max_hours: float = 48.0) -> dict[str, Any]:
-    """G9: the main grid's time, from the key's token limit (a floor) and from the observed rate (the log files'
-    finishing times; meaningful only if the folder was written in one uninterrupted session)."""
+    """G9: the main grid's time, from the key's token limit (a floor) and from the observed rate: runs per hour of
+    active time, between the log files' finishing times, leaving out pauses of PAUSE_SECONDS or more (the pilot
+    stopped for 6 hours when its session died; counting that gap gave 34 runs per hour instead of about 80)."""
     if not full:
         return {}
     tokens = st.mean(r["tokens_in"] + r["tokens_out"] for r in full)
     floor = MAIN_RUNS * tokens / TOKENS_PER_MINUTE / 60
     res: dict[str, Any] = {"tokens_per_run": round(tokens), "main_hours_at_token_limit": round(floor, 1)}
     times = sorted(r["finished_at"] for r in full)
-    if len(times) >= 10 and times[-1] > times[0]:
-        per_hour = (len(times) - 1) / ((times[-1] - times[0]) / 3600)
+    gaps = [b - a for a, b in zip(times, times[1:])]
+    active = sum(g for g in gaps if g < PAUSE_SECONDS)
+    if len(times) >= 10 and active > 0:
+        per_hour = (len(times) - 1 - sum(g >= PAUSE_SECONDS for g in gaps)) / (active / 3600)
         res["runs_per_hour_observed"] = round(per_hour, 1)
+        res["active_hours"] = round(active / 3600, 1)
+        res["pauses_left_out"] = sum(g >= PAUSE_SECONDS for g in gaps)
         res["main_hours_observed"] = round(MAIN_RUNS / per_hour, 1)
     hours = res.get("main_hours_observed", floor)
     res["gate"] = _gate("G9 speed", f"main grid ({MAIN_RUNS} runs) ~{hours:.0f} h", hours <= max_hours,

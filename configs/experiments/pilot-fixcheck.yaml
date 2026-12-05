@@ -1,0 +1,17 @@
+# Check run of the pilot fixes (5 Dec) in the cells where the problems came up: offers between the options and
+# illusory agreements (mostly Qwen, B1 above all), Gemma's Russian openings without figures (A2, B cells), deals below
+# a walk-away value, and the translated cells (B2 NLLB, B3 Mistral). Compare with the pilot's same cells (old prompts,
+# 10 repetitions): off-menu offers, null readings, illusory agreements, deals below a walk-away value, missed deals.
+# PROPOSED line-up, NOT CONFIRMED. 3 repetitions: A2 12 + B1, B2, B3 24 each (with the swaps) = 84 runs.
+id: pilot-fixcheck
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 3
+cells: [A2, B1, B2, B3]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/pilot-fixcheck
+cache_dir: cache

@@ -167,6 +167,39 @@ def compare_quantities(source: str, src: str, target: str, tgt: str) -> tuple[li
     return sorted((a - b).elements()), sorted((b - a).elements())
 
 
+CHANGE_KINDS = ("unit_changed", "unit_lost", "number_lost", "number_added", "unit_added")
+# The kinds that change what a reader can take from the message. "unit_added" (a bare number that the translation
+# gives a unit) is usually right, e.g. «фонд 250 млн» -> "a $250 million fund", but can be wrong ("35 billion"
+# of water -> "$35 billion"); it is counted, not called an error.
+ERROR_KINDS = CHANGE_KINDS[:4]
+
+
+def classify_changes(missing: list[str], extra: list[str]) -> Counter[str]:
+    """Sort compare_quantities' output by kind, pairing entries with the same value: "35 volume" missing and
+    "35 money" extra is unit_changed ("25 bcm" -> «25 миллиардов долларов»); "35 volume" and "35" is unit_lost
+    ("35 BCM" -> "35 B.C.", "40 bcm" -> "40 billion meters"); "250" and "250 money" is unit_added; a value on one
+    side only is number_lost or number_added."""
+    def parse(entries: list[str]) -> list[tuple[str, str]]:
+        return [(e.split(" ", 1)[0], e.split(" ", 1)[1] if " " in e else "") for e in entries]
+
+    gone, new = parse(missing), parse(extra)
+    kinds: Counter[str] = Counter()
+    for value, unit in gone:
+        match = next((x for x in new if x[0] == value), None)
+        if match is None:
+            kinds["number_lost"] += 1
+            continue
+        new.remove(match)
+        if unit and match[1]:
+            kinds["unit_changed"] += 1
+        elif unit:
+            kinds["unit_lost"] += 1
+        else:
+            kinds["unit_added"] += 1
+    kinds["number_added"] += len(new)
+    return +kinds
+
+
 def number_mismatch(en: str, ru: str) -> tuple[list[str], list[str]]:
     """(numbers missing from the Russian, numbers only in the Russian)."""
     return compare_numbers(en, "en", ru, "ru")

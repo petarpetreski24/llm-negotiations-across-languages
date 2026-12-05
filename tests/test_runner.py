@@ -95,7 +95,7 @@ def test_cache_serves_repeat_calls(tmp_path):
         cached.generate("s", [{"role": "user", "content": "u"}], {}, seed=2)
 
 
-@pytest.mark.parametrize("name", ["pilot.yaml", "aa-test.yaml"])
+@pytest.mark.parametrize("name", ["pilot.yaml", "aa-test.yaml", "calib-a1-45.yaml", "calib-a1-50.yaml"])
 def test_shipped_experiment_configs_dry_run(name, capsys):
     assert main([str(ROOT / "configs" / "experiments" / name), "--dry-run"]) == 0
     assert "runs planned" in capsys.readouterr().out
@@ -220,6 +220,29 @@ def test_pilot_gates_per_negotiator(scenario, cells, tmp_path):
     assert first_try_valid(SimpleNamespace(retries=1, retry_codes=["repeated_message"]))  # a soft check
     assert not first_try_valid(SimpleNamespace(retries=1, retry_codes=["not_json"]))
     assert not first_try_valid(SimpleNamespace(retries=1, retry_codes=[]))  # logs from before retry codes
+
+
+def test_aa_gate_tests_the_difference_not_overlapping_intervals():
+    from negmt.summary import newcombe, wilson
+
+    # pilot (5 Dec): Qwen's A/A 11/20 against A1 15/20 failed the first rule (75% is just outside [34%, 74%])
+    lo, hi = wilson(11, 20)
+    assert not lo <= 15 / 20 <= hi
+    lo, hi = newcombe(11, 20, 15, 20)
+    assert lo < 0 < hi  # no evidence of a difference (Fisher p = 0.32)
+    lo, hi = newcombe(20, 20, 5, 20)
+    assert lo > 0
+
+
+def test_speed_leaves_out_pauses():
+    from negmt.summary import speed
+
+    # 41 runs, one finishing every minute, with a 6-hour stop after the 20th (the pilot's dead session)
+    times = [60.0 * i for i in range(20)] + [60.0 * 19 + 6 * 3600 + 60.0 * i for i in range(1, 22)]
+    rows = [{"tokens_in": 1000, "tokens_out": 100, "finished_at": x} for x in times]
+    res = speed(rows)
+    assert res["pauses_left_out"] == 1 and res["runs_per_hour_observed"] == 60.0
+    assert res["main_hours_observed"] == 32.0 and res["gate"]["pass"]
 
 
 def test_several_negotiators_share_one_grid(cells, tmp_path):

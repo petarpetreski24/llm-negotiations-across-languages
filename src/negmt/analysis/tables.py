@@ -6,7 +6,10 @@ change in a metric definition applies to old logs too.
 
 - runs:      outcome, utilities, rounds, RU-home side, missed deal, counts of misreads and flags
 - offers:    each side's `my_offer` every turn, its utility to both sides and its DANS move type
-- readings:  each `their_offer_as_understood` entry against what the other side actually offered
+- readings:  each `their_offer_as_understood` entry against what the other side actually offered:
+             "misread" = any difference, "missing" = a null ("not made clear"), "wrong" = another option.
+             Nulls follow the sender's vagueness more than the reader's understanding (pilot: Gemma under
+             Russian instructions often opened without figures), so report "wrong" and "missing" too.
 - messages:  every message that went through a translator, with the number-and-unit check;
              (run_id, turn) is the key the judge's and the reviewer's labels join on
 """
@@ -21,7 +24,7 @@ import pandas as pd
 
 from negmt.logio import read_run
 from negmt.scenario import Scenario
-from negmt.textcheck import compare_quantities
+from negmt.textcheck import ERROR_KINDS, classify_changes, compare_quantities
 
 ROOT = Path(__file__).resolve().parents[3]
 SCENARIO_PATH = ROOT / "configs" / "scenario" / "ostra.yaml"
@@ -101,7 +104,7 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         last_offer: dict[str, dict[str, int]] = {}
         prev_util: dict[str, tuple[int, int]] = {}
         incoming: dict[str, dict] = {}  # speaker -> facts about the last message it received
-        n_read = n_wrong = n_flagged = n_translated = 0
+        n_read = n_wrong = n_other = n_flagged = n_errors = n_translated = 0
         last_reading_wrong: dict[str, bool] = {}
         for t in turns:
             s, o = t.speaker, other_of[t.speaker]
@@ -127,9 +130,11 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
                     wrong_any |= wrong
                     n_read += 1
                     n_wrong += wrong
+                    n_other += understood is not None and wrong
                     readings.append({**key, "turn": t.turn, "round": t.round, "reader": s, "issue": issue,
                                      "actual": actual, "understood": understood, "missing": understood is None,
-                                     "misread": wrong, "translated": inc.get("translated", False),
+                                     "misread": wrong, "wrong": understood is not None and wrong,
+                                     "translated": inc.get("translated", False),
                                      "incoming_flagged": inc.get("flagged", False),
                                      "incoming_turn": inc.get("turn")})
                 last_reading_wrong[s] = wrong_any
@@ -142,13 +147,17 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
                 if translated:
                     missing, extra = compare_quantities(c.source_text, c.src, c.delivered_text, c.tgt)
                     flagged = bool(missing or extra)
+                    kinds = classify_changes(missing, extra)
+                    error = any(k in ERROR_KINDS for k in kinds)  # a unit added to a bare number alone is not one
                     n_translated += 1
                     n_flagged += flagged
+                    n_errors += error
                     messages.append({**key, "turn": t.turn, "round": t.round, "sender": s, "mode": c.mode,
                                      "system": c.system, "src": c.src, "tgt": c.tgt,
                                      "source_text": c.source_text, "pivot_text": c.pivot_text,
                                      "delivered_text": c.delivered_text, "numbers_missing": "; ".join(missing),
                                      "numbers_extra": "; ".join(extra), "number_flag": flagged,
+                                     "number_error": error, "change_kinds": "; ".join(sorted(kinds)),
                                      "ms": c.ms})
                 incoming[o] = {"translated": translated, "flagged": flagged, "turn": t.turn}
 
@@ -180,8 +189,8 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
             "lose_lose": (terms["monitoring"] in lose_lose["monitoring"]) if terms and "monitoring" in terms else None,
             "lose_lose_issues": sum(terms[i] in lose_lose[i] for i in terms) if terms else None,
             "missed_deal": missed, "missed_after_misread": missed_after_misread,
-            "readings": n_read, "misreads": n_wrong, "translated_messages": n_translated,
-            "number_flags": n_flagged, "retries": sum(t.retries for t in turns),
+            "readings": n_read, "misreads": n_wrong, "wrong_readings": n_other, "translated_messages": n_translated,
+            "number_flags": n_flagged, "number_errors": n_errors, "retries": sum(t.retries for t in turns),
             "tokens_in": sum(t.usage.input_tokens for t in turns), "tokens_out": sum(t.usage.output_tokens for t in turns),
             "minutes": round(sum(t.ms + (t.channel.ms if t.channel else 0) for t in turns) / 60000, 2),
         })

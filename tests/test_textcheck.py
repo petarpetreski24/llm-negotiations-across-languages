@@ -119,3 +119,16 @@ def test_same_quantities_in_both_languages(en, ru):
 def test_unit_and_number_errors_are_caught(en, ru, missing, extra):
     assert tc.compare_quantities(en, "en", ru, "ru") == (missing, extra)
     assert tc.quantities("USD 250 million and 30%", "en") == [("250", "money"), ("30", "percent")]
+
+
+@pytest.mark.parametrize("src, src_lang, out, out_lang, kinds", [  # pilot translations (5 Dec)
+    ("guarantee only 25 bcm release", "en", "гарантировать выпуск всего 25 миллиардов долларов США", "ru", {"unit_changed": 1}),
+    ("35 BCM is still insufficient", "en", "35 B.C. is still insufficient", "en", {"unit_lost": 1}),
+    ("фонд 250 млн;", "ru", "a $250 million fund;", "en", {"unit_added": 1}),
+    ("Фонд в 100 млн недостаточен, требуем 500 млн.", "ru", "We need $500 million.", "en",
+     {"unit_added": 1, "number_lost": 1}),
+    ("a USD 250 million fund", "en", "фонд в размере 250 миллионов долларов", "ru", {}),
+])
+def test_number_and_unit_changes_are_sorted_by_kind(src, src_lang, out, out_lang, kinds):
+    missing, extra = tc.compare_quantities(src, src_lang, out, out_lang)
+    assert dict(tc.classify_changes(missing, extra)) == kinds

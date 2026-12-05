@@ -53,8 +53,12 @@ def descriptives(t: Tables) -> pd.DataFrame:
             "lose_lose": g["lose_lose"].dropna().astype(float).mean() if g["lose_lose"].notna().any() else math.nan,
             "missed_deals": f"{int(missed.sum())}/{len(missed)}",
             "misread_rate": r["misread"].mean() if len(r) else math.nan,
+            "wrong_rate": r["wrong"].mean() if len(r) else math.nan,
+            "null_rate": r["missing"].mean() if len(r) else math.nan,
             "number_flags_per_translated": (g["number_flags"].sum() / g["translated_messages"].sum()
                                             if g["translated_messages"].sum() else math.nan),
+            "number_errors_per_translated": (g["number_errors"].sum() / g["translated_messages"].sum()
+                                             if g["translated_messages"].sum() else math.nan),
         })
     return pd.DataFrame(rows)
 
@@ -64,7 +68,7 @@ def contrasts(t: Tables) -> pd.DataFrame:
     out = []
     for scope, mask in _scopes(runs):
         r = runs[mask]
-        for measure in ("deal", "joint", "efficiency", "misread"):
+        for measure in ("deal", "joint", "efficiency", "misread", "wrong"):
             batch = []
             for a, b in CONTRASTS:
                 ga, gb = r[r["cell_base"] == a], r[r["cell_base"] == b]
@@ -72,10 +76,10 @@ def contrasts(t: Tables) -> pd.DataFrame:
                     continue
                 if measure == "deal":
                     c = stats.compare_proportions(ga["deal"], gb["deal"], measure, (a, b))
-                elif measure == "misread":
+                elif measure in ("misread", "wrong"):  # wrong: another option named; misread: nulls too
                     ra, rb = rd[rd["run_id"].isin(ga["run_id"])], rd[rd["run_id"].isin(gb["run_id"])]
-                    diff, lo, hi, p = stats.cluster_bootstrap_rate_diff(ra, rb)
-                    c = stats.Comparison(measure, a, b, len(ga), len(gb), ra["misread"].mean(), rb["misread"].mean(),
+                    diff, lo, hi, p = stats.cluster_bootstrap_rate_diff(ra, rb, col=measure)
+                    c = stats.Comparison(measure, a, b, len(ga), len(gb), ra[measure].mean(), rb[measure].mean(),
                                          diff, lo, hi, p)
                 else:
                     c = stats.compare_means(ga[measure], gb[measure], measure, (a, b))
@@ -101,9 +105,12 @@ def translation_attributable(t: Tables) -> pd.DataFrame:
                 ai = a if issue is None else a[a["issue"] == issue]
                 bi = b if issue is None else b[b["issue"] == issue]
                 diff, lo, hi, p = stats.cluster_bootstrap_rate_diff(ai, bi)
+                w_diff, w_lo, w_hi, w_p = stats.cluster_bootstrap_rate_diff(ai, bi, col="wrong")
                 out.append({"scope": scope, "cell": cell, "baseline": "+".join(base), "issue": issue or "all",
                             "rate": ai["misread"].mean(), "baseline_rate": bi["misread"].mean(),
-                            "diff": diff, "lo": lo, "hi": hi, "p": p})
+                            "diff": diff, "lo": lo, "hi": hi, "p": p,
+                            "wrong_rate": ai["wrong"].mean(), "wrong_baseline_rate": bi["wrong"].mean(),
+                            "wrong_diff": w_diff, "wrong_lo": w_lo, "wrong_hi": w_hi, "wrong_p": w_p})
     return pd.DataFrame(out)
 
 
@@ -252,12 +259,16 @@ def write(t: Tables, out_dir: str | Path, labels: pd.DataFrame | None = None, fi
     parts += ["\n## Outcomes per cell\n", md_table(desc, ["model", "cell", "pairing", "n", "deal_rate", "deal_lo", "deal_hi",
                                                           "illusory", "walk_away", "timeout", "rounds_to_deal", "joint",
                                                           "efficiency", "ru_home_minus_en_home", "lose_lose",
-                                                          "missed_deals", "misread_rate", "number_flags_per_translated"]),
+                                                          "missed_deals", "misread_rate", "wrong_rate", "null_rate",
+                                                          "number_flags_per_translated", "number_errors_per_translated"]),
               "\n## Planned contrasts (Holm within each measure and scope)\n",
               md_table(con, ["scope", "measure", "a", "b", "n_a", "n_b", "est_a", "est_b", "diff", "lo", "hi", "p",
                              "p_holm", "effect"]),
               "\n## Translation-attributable misreading (MT cell minus same-language baseline)\n",
-              md_table(attr, ["scope", "cell", "baseline", "issue", "rate", "baseline_rate", "diff", "lo", "hi", "p"]),
+              "\nmisread = any difference from the other side's offer, nulls included; wrong = another option named "
+              "(nulls left out: they follow how plainly the sender stated its offer).\n\n",
+              md_table(attr, ["scope", "cell", "baseline", "issue", "rate", "baseline_rate", "diff", "lo", "hi", "p",
+                              "wrong_rate", "wrong_baseline_rate", "wrong_diff", "wrong_lo", "wrong_hi", "wrong_p"]),
               "\n## RU-home side's advantage (B cells; utility difference, all runs)\n",
               md_table(adv),
               "\n## Translation errors per system and direction (share of messages)\n",

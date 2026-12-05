@@ -1,0 +1,16 @@
+# Gate G4, pre-specified step (PLAN.md §14): A1 above 80% -> both walk-away values 45 -> 50, A1 rerun.
+# Run with a copy of configs/ whose scenario has batna 50 for both roles (nothing else changed):
+#   NEGMT_CONFIG_ROOT=<copy> bash infra/local/run_experiments.sh calib-a1-50
+# PROPOSED line-up, NOT CONFIRMED. 10 repetitions x 2 pairings x 2 negotiators = 40 runs.
+id: calib-a1-50
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 10
+cells: [A1]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/calib-a1-50
+cache_dir: cache

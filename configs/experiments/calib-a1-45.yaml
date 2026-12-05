@@ -1,0 +1,16 @@
+# Gate G4 after the pilot fixes (5 Dec): the prompts now ask for the listed options only, a full proposal in every
+# message and a points sum before accepting or walking away, so A1's agreement rate is measured again at the
+# committed walk-away values (45). Pilot (old prompts): Gemma 19/20 (fail, > 80%), Qwen 15/20.
+# PROPOSED line-up, NOT CONFIRMED. 10 repetitions x 2 pairings x 2 negotiators = 40 runs.
+id: calib-a1-45
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 10
+cells: [A1]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/calib-a1-45
+cache_dir: cache

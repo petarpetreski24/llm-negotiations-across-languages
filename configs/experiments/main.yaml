@@ -1,9 +1,10 @@
-# Main grid. FROZEN AFTER THE PILOT (git tag v1.0-frozen): the walk-away values in configs/scenario/ostra.yaml,
-# the negotiators and MT2 may still change until then.
-# PROPOSED line-up, NOT CONFIRMED (see pilot.yaml): FINKI's hosted models, NLLB-600M and BGE-M3 on the laptop.
-# 12 cell variants x 2 pairings x 40 repetitions x 2 negotiators = 1,920 runs, about 22-32 hours at the key's limit.
+# Main grid. FROZEN on 5 Dec 2026 (git tag v1.0-frozen), after the pilot: the walk-away values in
+# configs/scenario/ostra.yaml, the negotiators and MT2 below. Rehearsed on the frozen code (rehearsal-main.yaml).
+# Line-up: FINKI's hosted models (the negotiators, and Mistral as MT2), NLLB-600M and BGE-M3 on the laptop.
+# 12 cell variants x 2 pairings x 40 repetitions x 2 negotiators = 1,920 runs, about 28 hours at the key's limit (G9).
 # Runs go repetition by repetition, so stopping early leaves a balanced sample; restarting skips finished runs.
-#   python -m negmt.runner configs/experiments/main.yaml
+# Start it from your own PowerShell window (infra/local/README.md, "Running the main grid"):
+#   powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -ResumeAtLogon
 id: main
 model: [qwen3.8-flash-next, gemma4-26b-a4b]
 reps: 40

@@ -440,4 +440,4 @@ The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
   - Start it from your own PowerShell window with `powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -ResumeAtLogon`.
   - Keep the laptop plugged in with the lid open, and pause Windows Update.
   - The check run puts the main grid at about 28 hours.
-- **Freeze:** tag `v1.0-frozen` after the above. The tag and the start of the main runs are the team's call.
+- **Freeze:** done 5 Dec (git tag `v1.0-frozen`). Starting the main runs is the team's call.

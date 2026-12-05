@@ -1,5 +1,6 @@
-# Model endpoints. PROPOSED FINKI-only line-up, NOT CONFIRMED (see docs/requests/finki-gpu-request.md).
-# Every model runs as its own server on a FINKI GPU and is reached over HTTP on the node (localhost ports).
+# Model endpoints. The main grid uses FINKI's hosted models (below; frozen on 5 Dec 2026, git tag v1.0-frozen).
+# The GPU line-up proposed first (docs/requests/finki-gpu-request.md) was not used: there, every model would run as its
+# own server on a FINKI GPU, reached over HTTP on the node (localhost ports).
 # base_url_env names an environment variable (set in .env or the SLURM job); base_url is the fallback.
 # served_name is what infra/slurm/serve_models.sbatch passes to vLLM as --served-model-name, so it stays
 # the same whichever checkpoint is loaded; `checkpoint` (informational) is the one we plan to load, and
@@ -27,7 +28,7 @@ models:
     max_tokens: 1024
 
   # ---- FINKI's hosted models (LiteLLM in front of vLLM at vllm.finki.ukim.mk, given 4 Dec 2026) ----
-  # PROPOSED line-up if FINKI cannot give us GPUs, NOT CONFIRMED. The key and URL live only in .env.
+  # The main grid's line-up, frozen on 5 Dec 2026 (git tag v1.0-frozen). The key and URL live only in .env.
   # Qwen and Gemma think by default; the chat_template_kwargs switch passes through LiteLLM (probed 4 Dec).
   qwen3.8-flash-next:                # negotiator 1; second judge
     kind: openai_compat

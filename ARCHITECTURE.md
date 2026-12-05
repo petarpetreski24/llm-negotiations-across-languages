@@ -2,7 +2,7 @@
 
 This is the companion to [PLAN.md](PLAN.md), which covers the study design. This file covers the software: components, how they communicate, where they run, what space they use, how they are set up, data formats, the protocol, tests and the build order.
 
-> **The model choices are PROPOSED, NOT CONFIRMED** until FINKI gives us a slot and the pilot gates (PLAN.md §14) have passed. The software does not depend on them: any model served through an OpenAI-compatible API can be swapped in by editing `configs/models.yaml`.
+> **The model choices were frozen on 5 Dec 2026** (git tag `v1.0-frozen`), after the pilot gates (PLAN.md §14): FINKI's hosted Qwen and Gemma as negotiators, NLLB-600M and FINKI's Mistral as translators. The software does not depend on them: any model served through an OpenAI-compatible API can be swapped in by editing `configs/models.yaml`.
 >
 > **v3 (28 Nov):** the whole pipeline ran end to end on the laptop with free stand-in models (12 negotiations). The figures marked *measured* come from those runs, from the real models' tokenizers and configuration files, or from Hugging Face.
 >
@@ -160,7 +160,7 @@ llm-negotiations-across-languages/
 │   ├── prompts/{system,turn,retry}.{en,ru}.j2 · languages.yaml · errors.yaml (retry reasons per language)
 │   ├── glossary.yaml                  fixed EN→RU terms, checked automatically
 │   ├── corpora/{aldoria,veskaria}/{en,ru}/*.md  briefing books (parallel files)
-│   ├── models.yaml                    model servers and translators (proposed, not confirmed)
+│   ├── models.yaml                    model servers and translators (the hosted line-up frozen on 5 Dec)
 │   └── experiments/  smoke-local · smoke-local-llm (laptop) · smoke-finki · pilot · aa-test · main
 ├── src/negmt/
 │   ├── scenario.py  cells.py  schemas.py  prompts.py  corpus.py  rag.py  agent.py  errors.py

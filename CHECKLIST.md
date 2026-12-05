@@ -20,7 +20,7 @@ FINKI gave us hosted models instead of GPUs (4 Dec): `qwen3.8-flash-next`, `gemm
 | Paste the abstract submitted to MIPRO on 24 Nov, to reconcile with the draft (200 words max) | **you** | before writing results |
 | Ask the OSC lab for its required acknowledgement sentence | **you** | before submission |
 | Russian reviewer labels 150 translated messages for the judge check (9–14 Dec) | **you** | after the main runs |
-| ~~Pilot and main-grid configs for the hosted models; per-model gate report~~ done 4 Dec; ~~validation of the fourth smoke run~~, ~~pilot rehearsal and retry check~~ done 5 Dec; ~~pilot analysis, fixes and calibration~~, ~~check run of the fixes~~ done 5 Dec. Decided 5 Dec: no value check on proposals (pilot report finding 13). ~~Smoke run of A3, A4 and C2; the supervisor that keeps the main grid going~~ done 5 Dec (pilot report §5, finding 16; `infra/local/README.md`, "Running the main grid"). ~~Rehearsal of the main grid on the code to be frozen, with four interruptions~~ done 5 Dec (pilot report §5). Freezing (`v1.0-frozen`) and the main runs wait for your go | me | after the pilot |
+| ~~Pilot and main-grid configs for the hosted models; per-model gate report~~ done 4 Dec; ~~validation of the fourth smoke run~~, ~~pilot rehearsal and retry check~~ done 5 Dec; ~~pilot analysis, fixes and calibration~~, ~~check run of the fixes~~ done 5 Dec. Decided 5 Dec: no value check on proposals (pilot report finding 13). ~~Smoke run of A3, A4 and C2; the supervisor that keeps the main grid going~~ done 5 Dec (pilot report §5, finding 16; `infra/local/README.md`, "Running the main grid"). ~~Rehearsal of the main grid on the code to be frozen, with four interruptions~~ done 5 Dec (pilot report §5). ~~Freezing (`v1.0-frozen`)~~ done 5 Dec. The main runs start from your own PowerShell window (pilot report §6) | me | after the pilot |
 | ~~Paper skeleton~~ done 29 Nov (`paper/`); next: fill in results after the runs | me | from the main runs |
 
 ## 0. Planning (done 25 Nov)
@@ -161,7 +161,7 @@ FINKI gave us hosted models instead of GPUs (4 Dec): `qwen3.8-flash-next`, `gemm
 - [x] G4 failed for Gemma (19/20). After the fixes the models fell on opposite sides, so the walk-away values are set per negotiator model (second calibration with the value check, 5 Dec): Qwen 45 (11/20), Gemma 55 (14/20); `batna_by_model` in `configs/scenario/ostra.yaml`
 - [x] Transcripts read in English and Russian: every illusory agreement, the deals below a walk-away value and the value errors (report findings 2, 3, 11)
 - [x] Check run of the fixes (`pilot-fixcheck`, 84 runs in A2 and the B cells, 5 Dec): the fixes work. It found a gap in the value check, now fixed, plus two patterns now measured: proposals the proposer would not accept, and Qwen's repeats in Russian (report §5, findings 13–15)
-- [ ] Confirm the negotiators and MT2; freeze design and analysis plan, git tag `v1.0-frozen`
+- [x] Confirm the negotiators and MT2; freeze design and analysis plan, git tag `v1.0-frozen` (5 Dec)
 
 ## 13. Main runs (Sat 5 – Thu 10 Dec)
 

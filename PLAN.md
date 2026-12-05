@@ -2,7 +2,7 @@
 
 Draft for team review. Last updated Sat 5 Dec 2026. Paper due **Mon 21 Dec 2026** (MIPRO 2027, AIS track).
 
-> **v5 (4 Dec): what changed.** FINKI gave us an API key for three hosted models instead of GPUs. The study now runs with this line-up *(proposed, not confirmed)*:
+> **v5 (4 Dec): what changed.** FINKI gave us an API key for three hosted models instead of GPUs. The study now runs with this line-up *(frozen on 5 Dec with git tag `v1.0-frozen`)*:
 >
 > | Role | v5 (hosted, 4 Dec) | v4 plan (GPUs) |
 > |---|---|---|
@@ -19,7 +19,7 @@ Draft for team review. Last updated Sat 5 Dec 2026. Paper due **Mon 21 Dec 2026*
 > - **Gates G8 and G9 change** (§14): G8 checks that Mistral is the stronger MT system, because there is no second LLM translator on the key; G9 measures hours on the key instead of GPU-hours.
 > - The rest of this plan describes the v4 GPU design; where it names other models, the table above applies.
 
-> **Status of the model choices: PROPOSED, NOT CONFIRMED.** They wait on FINKI's slot (answered 28 Nov: the GPUs are busy, something may free up Mon 30 Nov; follow-up in [docs/requests/finki-gpu-request.md](docs/requests/finki-gpu-request.md), Part C) and on the pilot gates (§14). Everything marked *(proposed)* may still change.
+> **Status of the model choices: frozen on 5 Dec** (git tag `v1.0-frozen`) with the hosted line-up above, after the pilot gates (§14). The GPU line-up of §8, marked *(proposed)*, was not used: FINKI gave an API key for hosted models instead of GPUs (the request: [docs/requests/finki-gpu-request.md](docs/requests/finki-gpu-request.md)).
 >
 > **What v4 adds:** the whole pipeline ran end to end on the laptop with free stand-in models (28 Nov, 12 negotiations). Every number marked *measured* below comes from those runs, from the real models' tokenizers and configuration files, or from Hugging Face. The stand-in results test the software and are never reported.
 
@@ -350,7 +350,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - The main grid runs under `python -m negmt.supervise`, which keeps it going through crashed runs, outages, a dead NLLB service, a hung runner, sleep and reboots ([infra/local/README.md](infra/local/README.md), "Running the main grid").
   - A rehearsal on the code to be frozen (`rehearsal-main`: all 12 cell variants, both negotiators, 24 runs, started with the launcher) went on through a killed runner, a killed NLLB service, a simulated power cut and a stop request. Every run was logged once, and G1–G3 passed (pilot report §5).
 
-  Then **freeze the design and analysis plan in the repo** (git tag `v1.0-frozen`) before the main runs.
+  Then **freeze the design and analysis plan in the repo** (git tag `v1.0-frozen`) before the main runs: done 5 Dec.
 
 ## 15. Timeline
 

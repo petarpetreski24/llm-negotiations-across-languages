@@ -72,7 +72,9 @@ class Agent:
         self.own_messages: list[str] = []  # this agent's messages so far, for the repeat check
         self.shown: set[str] = set()  # briefing sections already shown to this agent
 
-    def act(self, round_no: int, incoming: Optional[str]) -> AgentTurn:
+    def act(self, round_no: int, incoming: Optional[str], final: bool = False) -> AgentTurn:
+        """One reply. final: the talks end after this reply unless it accepts (the last message of the talks, or
+        the reply to an acceptance in the other side's last message), so a "continue" here ends them like a walk-away."""
         retrieved: list[tuple[str, str]] = []
         if self.retriever is not None:
             query = " ".join(x for x in (incoming, self.last_plan) if x)
@@ -100,7 +102,7 @@ class Agent:
             soft = None
             try:
                 out = self.validate(resp.text)
-                soft = self.soft_problem(out, incoming)
+                soft = self.soft_problem(out, incoming, final)
                 # on the last attempt the reply is taken as it is; checks not in SOFT_RETRIED are only logged
                 if soft is not None and soft.code in SOFT_RETRIED and attempt < self.max_retries:
                     raise soft
@@ -150,7 +152,7 @@ class Agent:
 
     REPEAT_SIMILARITY = 0.9
 
-    def soft_problem(self, out: AgentOutput, incoming: Optional[str]) -> Optional[InvalidReply]:
+    def soft_problem(self, out: AgentOutput, incoming: Optional[str], final: bool = False) -> Optional[InvalidReply]:
         """Checks that never fail a run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times in a
         stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
         Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words).
@@ -163,7 +165,7 @@ class Agent:
         alternated between two messages word for word (A, B, A, B), which the last one never shows (smoke-finki-api7).
         Returns the problem instead of raising it, so the turn can log one that the reply taken still has.
         A decision that contradicts the agent's own table is retried with the value worked out (value_problem)."""
-        value = self.value_problem(out)
+        value = self.value_problem(out, final)
         if value is not None:
             return value
         if out.decision == "continue" and self.own_messages and len(out.message.split()) >= 20:
@@ -176,26 +178,31 @@ class Agent:
             return InvalidReply("nothing_understood")
         return None
 
-    def value_problem(self, out: AgentOutput) -> Optional[InvalidReply]:
+    def value_problem(self, out: AgentOutput, final: bool = False) -> Optional[InvalidReply]:
         """An accept or a walk-away that the agent's own table contradicts. The value comes from the agent's own
         side of the exchange: the terms it accepts, or the proposal as it read it (all six issues read), never from
         what the other side actually offered, so a misreading (a translation error) still counts as the agent's
         reading. The prompt asks the agents to add up before they decide, and they add up wrongly: Qwen wrote
         "19+5+25+1+10+4 = 31" for 64 and walked away from offers worth 48-61 to it, and Gemma accepted deals worth
         41 and 42 with a walk-away value of 45 (calib-a1-45, 5 Dec). The retry gives the value and asks again;
-        a reply that still decides the same way is taken (soft check)."""
+        a reply that still decides the same way is taken (soft check).
+        A "continue" in a reply after which the talks end (final) ends them like a walk-away, so it is checked the
+        same way: Qwen, in the last message of a run, read an offer worth 75 to it, wrote "25+10+25+1+10+4" = 41
+        and let the talks run out (pilot-fixcheck, 5 Dec; 8 such timeouts in the pilot and calibration logs).
+        Other "continue" replies are not checked: holding out on a misjudged offer is part of the negotiation."""
         role = self.spec.role
         walkaway = self.scenario.roles[role].batna
         if out.decision == "accept" and out.accepted_terms is not None:
             value = self.scenario.utility(role, out.accepted_terms)
             if value <= walkaway:
                 return InvalidReply("accept_below_walkaway", value=_points(value), walkaway=_points(walkaway))
-        if out.decision == "walk_away":
+        if out.decision == "walk_away" or (final and out.decision == "continue"):
             reading = out.their_offer_as_understood
             if len(reading) == len(self.scenario.issues) and all(v is not None for v in reading.values()):
                 value = self.scenario.utility(role, reading)
                 if value > walkaway:
-                    return InvalidReply("walkaway_from_better", value=_points(value), walkaway=_points(walkaway))
+                    code = "walkaway_from_better" if out.decision == "walk_away" else "timeout_from_better"
+                    return InvalidReply(code, value=_points(value), walkaway=_points(walkaway))
         return None
 
     def validate(self, raw: str) -> AgentOutput:

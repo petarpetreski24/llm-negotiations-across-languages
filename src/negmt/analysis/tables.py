@@ -107,7 +107,9 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         incoming: dict[str, dict] = {}  # speaker -> facts about the last message it received
         n_read = n_wrong = n_other = n_flagged = n_errors = n_translated = 0
         last_reading_wrong: dict[str, bool] = {}
-        for t in turns:
+        accepts: dict[str, tuple] = {}  # speaker -> (accepted terms, its reading, its previous offer) at its last accept
+        accepted_own = False  # the next-to-last turn accepted exactly the last speaker's own latest proposal
+        for i, t in enumerate(turns):
             s, o = t.speaker, other_of[t.speaker]
             mine = t.output.my_offer
             u_self, u_other = scenario.utility(s, mine), scenario.utility(o, mine)
@@ -139,6 +141,10 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
                                      "incoming_flagged": inc.get("flagged", False),
                                      "incoming_turn": inc.get("turn")})
                 last_reading_wrong[s] = wrong_any
+            if t.output.decision == "accept" and t.output.accepted_terms:
+                accepts[s] = (t.output.accepted_terms, t.output.their_offer_as_understood or {}, last_offer.get(s))
+                if i == len(turns) - 2 and turns[-1].speaker == o:
+                    accepted_own = t.output.accepted_terms == last_offer.get(o)
             last_offer[s] = mine
 
             c = t.channel
@@ -170,6 +176,19 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
             missed = scenario.utility(ender, last_offer[other_of[ender]]) > run_sc.roles[ender].batna
             missed_after_misread = bool(missed and last_reading_wrong.get(ender))
 
+        # an illusory agreement in which a side "accepted" terms that are neither its own reading of the other side's
+        # offer nor its own previous offer is a new proposal sent as an acceptance, not a misunderstanding
+        # (pilot-fixcheck, 5 Dec: "we propose one final adjustment to the communique ... We accept these terms").
+        # A misreading leaves the accepted terms equal to the reading, and a side confirming its own proposal after
+        # a garbled acceptance accepts its previous offer, so neither is counted here.
+        changed_terms = out.status == "illusory" and any(
+            any(reading.get(k) is not None and reading.get(k) != v for k, v in acc.items()) and acc != prev
+            for acc, reading, prev in accepts.values())
+        # a side that ends the talks right after the other side accepted its own latest proposal: it had proposed
+        # terms it would not accept, usually worth no more than its walk-away value by its own table (pilot-fixcheck, 5 Dec:
+        # Gemma at 55, "... + 7 (communique) = 54 балла. Стоп, по моим расчетам 54 < 55"; 6 of its 10 no-deal endings).
+        # The value check leaves this walk-away alone, since it is right; the proposal was the mistake.
+        own_offer_refused = out.status in ("walk_away", "timeout") and accepted_own
         deal = out.status == "deal"
         terms = next((v for v in out.terms.values() if v), None) if deal else None
         u = {r: float(out.utility.get(r, run_sc.roles[r].batna)) for r in roles}
@@ -179,6 +198,7 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
             **key, "rep": spec["rep"], "first_mover": spec["first_mover"], "ru_home_role": ru_home,
             "mt_system": spec["channel"].get("system"), "channel": spec["channel"]["mode"],
             "status": out.status, "deal": deal, "illusory": out.status == "illusory",
+            "illusory_changed_terms": changed_terms, "own_offer_refused": own_offer_refused,
             "walk_away": out.status == "walk_away", "timeout": out.status == "timeout", "error": out.status == "error",
             "rounds": out.rounds, "turns": out.turns, "ender": ender,
             **{f"u_{r}": u[r] for r in roles}, "joint": out.joint,
@@ -192,6 +212,8 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
             "missed_deal": missed, "missed_after_misread": missed_after_misread,
             "readings": n_read, "misreads": n_wrong, "wrong_readings": n_other, "translated_messages": n_translated,
             "number_flags": n_flagged, "number_errors": n_errors, "retries": sum(t.retries for t in turns),
+            # re-asks for a message repeating an earlier one: Qwen loops twice as often under Russian instructions
+            "repeats": sum(t.retry_codes.count("repeated_message") for t in turns),
             "tokens_in": sum(t.usage.input_tokens for t in turns), "tokens_out": sum(t.usage.output_tokens for t in turns),
             "minutes": round(sum(t.ms + (t.channel.ms if t.channel else 0) for t in turns) / 60000, 2),
         })

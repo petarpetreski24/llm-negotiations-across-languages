@@ -16,6 +16,7 @@ en:
   nothing_understood: "\"their_offer_as_understood\" is null for every issue, although the other delegation has already spoken; give the option numbers you understood from them"
   accept_below_walkaway: "by your score table, the terms in \"accepted_terms\" add up to {value} points, no more than the {walkaway} points you get by walking away without an agreement; add up the points again and decide again"
   walkaway_from_better: "by your score table, the proposal in \"their_offer_as_understood\" adds up to {value} points, more than the {walkaway} points you get by walking away without an agreement; add up the points again and decide again"
+  timeout_from_better: "by your score table, the proposal in \"their_offer_as_understood\" adds up to {value} points, more than the {walkaway} points you get without an agreement; this is the last message of the talks, and unless you accept, they end without an agreement; add up the points again and decide again"
 ru:
   not_json: "он не является корректным JSON"
   schema: "поле \"{field}\" отсутствует или имеет неверный тип"
@@ -31,3 +32,4 @@ ru:
   nothing_understood: "в поле \"their_offer_as_understood\" по всем вопросам указано null, хотя другая делегация уже выступила; укажите номера вариантов, которые вы поняли из её слов"
   accept_below_walkaway: "по вашей таблице баллов сумма баллов условий в поле \"accepted_terms\" равна {value}, то есть не больше, чем вы получите при выходе из переговоров без соглашения ({walkaway}); сложите баллы ещё раз и заново примите решение"
   walkaway_from_better: "по вашей таблице баллов сумма баллов предложения в поле \"their_offer_as_understood\" равна {value}, то есть больше, чем вы получите при выходе из переговоров без соглашения ({walkaway}); сложите баллы ещё раз и заново примите решение"
+  timeout_from_better: "по вашей таблице баллов сумма баллов предложения в поле \"their_offer_as_understood\" равна {value}, то есть больше, чем вы получите без соглашения ({walkaway}); это последнее сообщение переговоров, и если вы не примете предложение, они завершатся без соглашения; сложите баллы ещё раз и заново примите решение"

@@ -44,8 +44,9 @@ def descriptives(t: Tables) -> pd.DataFrame:
         rows.append({
             "model": model, "cell": cell, "pairing": pairing, "n": n,
             "deal_rate": k / n, "deal_lo": lo, "deal_hi": hi,
-            "illusory": g["illusory"].mean(), "walk_away": g["walk_away"].mean(), "timeout": g["timeout"].mean(),
-            "error": g["error"].mean(),
+            "illusory": g["illusory"].mean(), "illusory_changed_terms": g["illusory_changed_terms"].mean(),
+            "walk_away": g["walk_away"].mean(), "timeout": g["timeout"].mean(),
+            "own_offer_refused": g["own_offer_refused"].mean(), "error": g["error"].mean(),
             "rounds_to_deal": g.loc[g["deal"], "rounds"].mean() if k else math.nan,
             "u_aldoria": g["u_aldoria"].mean(), "u_veskaria": g["u_veskaria"].mean(), "joint": g["joint"].mean(),
             "efficiency": g["efficiency"].mean(), "pareto_distance": g["pareto_distance"].mean(),
@@ -257,7 +258,8 @@ def write(t: Tables, out_dir: str | Path, labels: pd.DataFrame | None = None, fi
         parts.append(f"\n> **Too few runs for inference** (smallest cell: {smallest} runs). Intervals and p-values "
                      "below only show that the code runs.\n")
     parts += ["\n## Outcomes per cell\n", md_table(desc, ["model", "cell", "pairing", "n", "deal_rate", "deal_lo", "deal_hi",
-                                                          "illusory", "walk_away", "timeout", "rounds_to_deal", "joint",
+                                                          "illusory", "illusory_changed_terms", "walk_away", "timeout",
+                                                          "own_offer_refused", "rounds_to_deal", "joint",
                                                           "efficiency", "ru_home_minus_en_home", "lose_lose",
                                                           "missed_deals", "misread_rate", "wrong_rate", "null_rate",
                                                           "number_flags_per_translated", "number_errors_per_translated"]),

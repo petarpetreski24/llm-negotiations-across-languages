@@ -11,6 +11,17 @@ The pilot ([configs/experiments/pilot.yaml](../configs/experiments/pilot.yaml)) 
 
 Two gate failures (G7, G9) were artefacts of how the gates were computed. Both are fixed, and the original verdicts are kept in the output. G8 passes: Mistral is the stronger translator, as the design assumes.
 
+The check run of the fixes (84 runs, §5) confirmed them:
+- values off the option list fell from 10.6% to 0.1% of Qwen's messages;
+- Gemma's blank readings fell from 13.6% to 0.4%;
+- 1 deal was below a walk-away value, against 22 in the same pilot cells;
+- Qwen's missed deals fell from 16 of 45 no-deal endings to 2 of 16.
+
+It found three more things:
+- a gap in the value check, now fixed (finding 14);
+- agents proposing terms they would not accept themselves, which makes 6 of Gemma's 10 no-deal endings (finding 13). This is now measured, and whether to prevent it is the team's decision;
+- Qwen repeating itself twice as often under Russian instructions (finding 15).
+
 Kept as findings, not fixed, because they are what the study measures:
 - NLLB's unit errors on Qwen's abbreviation "bcm" (finding 5);
 - the joint-statement trap (finding 6);
@@ -82,7 +93,7 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
 - **How often agents offered off the list:** Qwen named a value that is not an option in 9.1% of its messages (258 of 2,830): electricity 178, release 70, compensation 36, filling 13. Gemma did so in 0.4% (8 of 1,905).
 - **Consequence:** as the pilot ran, the illusory-agreement rate measured how two agents code a deal that is not on the list. It did not measure translation failure.
 - **Expected?** Partly: the rehearsal (`smoke-finki-api6/7`) showed 2 such cases. The decision was left until the pilot.
-- **Fix:** a new rule in both prompts: each issue is settled on one of its five options; the other delegation has the same options; propose and accept only these, never a value in between, a mix of two options or an option of your own. In addition, `my_offer` is now described as "the same one your message states".
+- **Fix:** a new rule in both prompts: each issue is settled on one of its five options; the other delegation has the same options; propose and accept only these, never a value in between, a mix of two options or an option of your own. In addition, `my_offer` is now described as "the same one your message states". The analysis also counts apart the illusory agreements in which a side "accepted" terms that are neither its own reading of the other side's offer nor its own previous offer (`illusory_changed_terms`): a new proposal sent as an acceptance, which the check run produced once (§5). None of the pilot's 12 or the A/A test's 3 is of that kind.
 
 ### 3. Deals below a walk-away value, and missed deals
 - **Below walk-away:** 27 of 286 deals left one side below its walk-away value. All 27 were accepted by Doves (23 by Veskaria; Qwen's Veskaria in 16 of its 112 deals). The accepting side's plans show why:
@@ -161,10 +172,11 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
 - **The add-up rule of finding 3 did not fix it:** in the A1 calibration with the new prompts (`calib-a1-45`), Gemma still accepted deals worth 41 and 42. Qwen walked away from proposals worth 48, 49, 59 and 61 to it, and its agreement rate fell from 75% to 30%. Qwen now holds out against offers it undervalues, and the other side, which now adds up, walks away rather than accept less than its walk-away value.
 - **Consequence:** without a fix, agreement rates would measure arithmetic as much as negotiation and comprehension, and Qwen's would sit below the G4 range.
 - **Expected?** No. The smoke runs showed single cases.
-- **Fix: a value check on the two decisions that end the talks** (commit `a6b2ce9`). An agent may accept terms worth no more than its walk-away value, or walk away from a proposal that, as it read it (all six issues read), is worth more. The code then works out the value from the agent's own table and asks once more, for example: "by your score table, the terms in accepted_terms add up to 41 points, no more than the 45 points you get by walking away; add up the points again and decide again".
+- **Fix: a value check on the two decisions that end the talks** (commit `a6b2ce9`). An agent may accept terms worth no more than its walk-away value, or walk away from a proposal that, as it read it (all six issues read), is worth more. The code then works out the value from the agent's own table and asks again, at most twice like the other soft checks, for example: "by your score table, the terms in accepted_terms add up to 41 points, no more than the 45 points you get by walking away; add up the points again and decide again".
   - The value comes from the agent's own accepted terms or reading, never from what the other side actually offered, so a misreading caused by translation still counts as the agent's reading.
   - An agent that keeps its decision is taken at its word, and the decision is logged.
   - The turns in between ("continue") are not checked: holding out on a misjudged offer stays part of the negotiation.
+  - Extended after the check run: a "continue" in the last message of the talks ends them like a walk-away, so it is checked the same way (`timeout_from_better`, §5).
   - On the logged runs the check would have re-asked 48 of the pilot's 664 acceptances and walk-aways, and 6 of the calibration's 67.
 
 ### 12. The translators mangle the fictional country names (found in the G8 check)
@@ -183,6 +195,46 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
 - **Expected?** No: the names were not checked before.
 - **Fix:** none to the design, since the materials are confirmed and the error is how the systems behave. The judge's error types already cover it.
 
+### 13. Agents propose terms they would not accept themselves (found in the check run)
+- **Evidence:** a side proposes terms worth no more than its own walk-away value, the other side accepts them, and the proposer then adds them up and walks away: «8 (filling) + 15 (release) + 2 (compensation) + 12 (electricity) + 10 (monitoring) + 7 (communique) = 54 балла. Стоп, по моим расчетам 54 < 55». Gemma's plans add up the other side's offers, but rarely their own counter-offers, or add them up wrongly ("I must offer one last package that stays above 55", followed by an offer worth 51).
+- **How often** (cells A2, B1, B2, B3 unless stated):
+
+  | | Proposals worth no more than the proposer's walk-away value (English / Russian instructions) | No-deal endings in which a side refused its own proposal just accepted by the other side |
+  |---|---|---|
+  | Gemma, pilot (45) | 1.6% / 2.4% | 1 of 1 |
+  | Gemma, A1 calibration at 55 | 12% (English only) | 1 of 6 |
+  | Gemma, check run (55) | 8.3% / 10.8% | 6 of 10 |
+  | Qwen, pilot (45) | 2.0% / 4.3% | 3 of 45 |
+  | Qwen, check run (45) | 0.4% / 3.7% | 1 of 16 |
+
+- **Why Gemma at 55:** only 4.9% of the possible deals are worth more than 55 to both sides, so a concession easily crosses the proposer's own line.
+- **The value check leaves it alone, rightly:** walking away from terms worth less than walking away is correct by the agent's own table. The mistake is the proposal, and proposals ("continue") are not checked.
+- **Consequence:** 6 of Gemma's 42 check runs ended this way, so part of Gemma's no-deal rate measures adding up at the proposal step. All 6 refusers were Doves, 4 of them under Russian instructions. Within a model this is noise if it is equal across conditions, and part of a language effect if it is not: Qwen proposes below its own walk-away value ten times as often under Russian instructions as under English ones.
+- **Expected?** No.
+- **Fix: measured, not prevented.** The analysis flags these endings (`own_offer_refused`), so the paper can report agreement with and without them and check whether they differ by condition. A value check on proposals would remove them, but:
+  - it would change the negotiations after the calibration, and Gemma's agreement could rise above the G4 range, whose rule allows Gemma no third step;
+  - it would remove adding-up errors that may be part of the language effect the study measures.
+
+  Whether to add it is a decision for the team (§6).
+
+### 14. The value check missed a last message that let the talks run out (found in the check run; fixed)
+- **Evidence:** in the last message of a check run (Qwen, B3), Aldoria read an offer worth 75 to it, wrote "25+10+25+1+10+4" as 41 in its plan, and answered "continue". The talks ended without a deal. A "continue" in the last message of the talks ends them just like a walk-away, but the value check looked only at walk-aways.
+- **How often:** 8 Qwen runs in all the logs: 5 of the pilot's 13 timeouts (before the value check), 1 in each of the first two calibrations, 1 of the check run's 3 timeouts. None in the two calibrations that set the walk-away values.
+- **Expected?** No: a gap in the check's design.
+- **Fix:** a "continue" after which the talks end is now checked like a walk-away (`timeout_from_better`). That is the last message of the talks, or the reply to an acceptance made in the other side's last message. The retry says "this is the last message of the talks, and unless you accept, they end without an agreement".
+  - The orchestrator tells the agent which reply is final, since the first mover's tenth message is not.
+  - Tests cover both cases.
+  - The case never arose in `calib-v2-g50-q45` or `calib-v2-g55-q40`, so the calibration stands.
+  - The new Russian sentence is on the reviewer's list (CHECKLIST.md).
+
+### 15. Qwen repeats itself twice as often under Russian instructions (found in the check run)
+- **Evidence:** Qwen was asked again for a repeated message in 15.2% of its replies under Russian instructions and 7.3% under English ones (pilot, same cells: 9.1% and 4.8%). 16 of the 17 repeats left after two re-asks were in Russian. Gemma never repeated itself.
+- **Why both rates rose (an assumption, not tested):** every message now restates the complete proposal, so a side that holds its position writes messages that are more alike.
+- **The re-ask does not push concessions much:** the offer stayed the same in 82% of the re-asked turns (pilot: 72%). When it changed, its value to the speaker moved by −1.0 points on average (pilot: −3.9).
+- **Consequence:** this is a language effect in the negotiator, not in the translation. It also costs tokens: Qwen's runs use 96k tokens against Gemma's 51k. The analysis counts the re-asks per run (`repeats`), so the paper can compare conditions.
+- **Expected?** Partly: finding 8 noted Qwen's repetition; the language difference is new.
+- **Fix:** none; the re-ask already says the offer may stay the same.
+
 ## 4. What could mislead in the pilot's numbers
 - Gemma's high misread rates in A2 and the B cells: mostly nulls after vague Russian openings (finding 4).
 - Illusory agreements as a translation measure: half came from cells without a translator, plus 3 in the A/A test (finding 2).
@@ -191,10 +243,13 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
 - Qwen's walk-aways: nearly all at the last message, so they are close to timeouts; 20 of 59 were missed deals.
 - Agreement rates as a measure of bargaining: before the value check, some deals and walk-aways came from wrong sums (finding 11).
 - G7 and G9 failures: artefacts (findings 9, 10).
+- Gemma's no-deal endings at 55: most are a side refusing its own accepted proposal, an adding-up error rather than a failure to agree (finding 13).
+- Translation error counts as harm: NLLB's unit errors did not change how the receivers read the release issue (finding 5, §5).
+- Gemma's agreement rates across runs: the pilot ran at 45, the calibration steps at 45, 50 and 55, and the check run at 55, so only runs at the same value compare.
 
 ## 5. Fixes tested
 
-Committed in `cd33f4b` (prompt rules, retry, Wilson), `240561f` (analysis and gates), `a6b2ce9` (value check; walk-away values per negotiator model), `863ee1a` and `77d3613` (each logged run valued with its own walk-away values; the G4 line names them). Tests: `pytest`, 339 passed; materials check: 0 errors.
+Committed in `cd33f4b` (prompt rules, retry, Wilson), `240561f` (analysis and gates), `a6b2ce9` (value check; walk-away values per negotiator model), `863ee1a` and `77d3613` (each logged run valued with its own walk-away values; the G4 line names them), `5f8b305` (the chosen walk-away values; the watcher fix), and after the check run the value check on the last message (finding 14) with the new measures (`illusory_changed_terms`, `own_offer_refused`, `repeats`). Tests: `pytest`, 346 passed; materials check (`python -m negmt.review check`): 0 errors.
 
 ### A1 calibration with the post-pilot prompts (before the value check)
 
@@ -243,7 +298,43 @@ Both steps ran the rules after the pilot plus the value check, each model at its
 - **Readings and cost:** Qwen misread 3.2% of readings (90% of them blanks) and Gemma 0.2%. Tokens per run: Gemma 41k, Qwen 80k, as in the pilot.
 
 ### Check run of the fixes (`pilot-fixcheck`: A2, B1, B2, B3 with the swaps, 3 repetitions, 84 runs)
-*pending*
+The check run used commit `5f8b305` (Gemma 55, Qwen 45, checked in every log header) and ran from 16:15 to 17:29. All 84 runs were logged, with no crashed run and no error run. It is compared below with the pilot's runs in the same cells (140 per model).
+
+| Cells A2, B1, B2, B3 | Gemma, pilot (45) | Gemma, check (55) | Qwen, pilot (45) | Qwen, check (45) |
+|---|---|---|---|---|
+| Runs; deals | 140; 97% | 42; 74% | 140; 61% | 42; 62% |
+| Walk-aways; timeouts | 1; 0 | 10; 0 | 35; 10 | 13; 3 |
+| Illusory agreements (of them, a counter-offer sent as an acceptance) | 2 (0) | 1 (1) | 9 (0) | 0 |
+| Deals below a walk-away value | 10 of 136 | 0 of 31 | 12 of 86 | 1 of 26 |
+| Missed deals, of the no-deal endings | 0 of 1 | 0 of 10 | 16 of 45 | 2 of 16 |
+| Own accepted proposal refused, of the no-deal endings (finding 13) | 1 of 1 | 6 of 10 | 3 of 45 | 1 of 16 |
+| Messages naming a value off the option list | 0.4% | 0% | 10.6% | 0.1% |
+| Readings blank; naming a wrong option | 13.6%; 1.1% | 0.4%; 0.5% | 5.5%; 1.4% | 2.2%; 0.8% |
+| First reading of a run blank: Russian- / English-instructed sender | 42.9% / 5.6% | 0% / 0% | 5.0% / 2.2% | 0% / 1.9% |
+| Value check: asked again; decision kept | – | 7 acceptances; 0 | – | 6 acceptances and 1 walk-away; 1 |
+| Russian-home minus English-home side, B cells (points, 95% bootstrap interval) | −2.9 [−5.8, 0.2] | −0.4 [−1.9, 0.9] | −3.3 [−6.3, −0.4] | −1.9 [−5.8, 1.9] |
+| Number or unit errors per translated message | 0.023 | 0.004 | 0.143 | 0.170 |
+| Tokens per run | 43k | 51k | 84k | 96k |
+
+- **The fixes work:**
+  - *Options only (finding 2):* values off the option list fell from 10.6% to 0.1% of Qwen's messages, and no illusory agreement came from one.
+  - *Complete proposals (finding 4):* Gemma's blank readings fell from 13.6% to 0.4%, and its Russian-instructed openings without figures are gone (first readings blank: 42.9% → 0%). Qwen's blanks fell from 5.5% to 2.2%. 46 of its 84 blanks are a "no fund" that the sender's offer contained but its message left out, which the reader rightly marked as not made clear.
+  - *Value check (finding 11):* no Gemma deal and one Qwen deal ended below a walk-away value (pilot: 22 of 222). In that one, Qwen's Veskaria (Russian instructions, last message) accepted terms worth 44. It was asked twice; its sum went from 45 to 49 («Их предложение даёт 49 баллов, что выше порога в 45») and it kept its acceptance. The check is soft by design.
+  - *Missed deals:* Qwen's fell from 16 of 45 to 2 of 16 no-deal endings. One was a walk-away with a blank in the reading (the check needs all six issues read). The other was a last message that let the talks run out on an offer worth 75 (finding 14, now fixed).
+- **The one illusory agreement** was Gemma's (B1/P2/001). Veskaria "accepted" while changing the joint statement ("we propose one final adjustment to the communique … We accept these terms"), and Aldoria confirmed its own previous offer. It is counted apart (`illusory_changed_terms`, finding 2).
+- **Gemma at 55 agrees in 74% of these runs** (A1 calibration: 70%). 6 of its 10 no-deal endings were a side refusing its own accepted proposal (finding 13). Its rates are not comparable with the pilot's, which ran at 45.
+- **The Russian side's shortfall (finding 7) shrank:** from −2.9 to −0.4 points with Gemma and from −3.3 to −1.9 with Qwen. Both intervals now contain 0. This fits finding 4: part of the gap came from vague Russian proposals. With 36 runs per model it is still preliminary.
+- **Translation errors (finding 5) are unchanged in kind:**
+  - NLLB turned every one of the 47 English Qwen messages containing "bcm" into a number or unit error, and none of the 48 without it. How often Qwen abbreviates varies between runs: in the English messages sent through NLLB, 50% here against 40% in the pilot; through Mistral, 21% against 34%. Over both systems: 36% against 37%.
+  - The receivers read the release issue correctly right after every flagged translation (70 readings: 0 wrong, 0 blank), because the five release options differ by their numbers, which NLLB keeps.
+  - Mistral made 1 error in 282 translations.
+- **The joint statement** took 12 of Gemma's 13 and 26 of Qwen's 32 wrong-option readings: the trap working as designed (finding 6).
+- **Repeats:** Qwen repeats itself twice as often under Russian instructions (finding 15).
+- **Gates on the check run:**
+  - G1: 99.4% (Gemma) and 99.9% (Qwen) of replies valid at the first try; no error run.
+  - G2: 100% of messages and plans in the right language.
+  - G3: 0 of 1,144 replies mention translation.
+  - G9: 70 runs per hour and 74k tokens per run, so the main grid needs about 28 hours (24 at the key's token limit), within the 48-hour limit. The pilot's estimate was 25 hours. The rise comes from longer talks: Qwen's runs now use 96k tokens (pilot 84k) because of its repeats, and Gemma's 51k (43k) because it bargains longer at 55.
 
 ### G8 (Mistral vs NLLB, CometKiwi)
 The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
@@ -270,6 +361,9 @@ The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
 
 ## 6. Before the main runs
 - **Walk-away values:** done. Qwen 45 and Gemma 55 are in `ostra.yaml`, the paper and PLAN.md. If the negotiator line-up changes, the new model needs its own A1 calibration.
-- **Russian review:** the native reviewer checks the four new Russian prompt sentences (CHECKLIST.md).
-- **Detached processes:** run the NLLB service and the driver as processes that do not belong to an assistant session (e.g. `Start-Process` from a PowerShell window), and keep the laptop awake and plugged in.
+- **Russian review:** the native reviewer checks the new Russian texts listed in CHECKLIST.md: the four sentences added to the instructions, the retry sentences (including `timeout_from_better`, added after the check run) and the reworded electricity options.
+- **Decision for the team: a value check on proposals (finding 13).**
+  - Recommended: keep the protocol as calibrated and report agreement with and without the endings flagged `own_offer_refused`.
+  - The alternative is to re-ask a proposal worth no more than the proposer's walk-away value, like an acceptance. It needs a new Russian sentence and a new A1 calibration of both models (40 runs, about an hour), and Gemma's agreement could leave the G4 range.
+- **Detached processes:** run the NLLB service and the driver as processes that do not belong to an assistant session (e.g. `Start-Process` from a PowerShell window), and keep the laptop awake and plugged in. The check run puts the main grid at about 28 hours.
 - **Freeze:** tag `v1.0-frozen` after the above. The tag and the start of the main runs are the team's call.

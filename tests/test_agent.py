@@ -272,6 +272,24 @@ def test_walking_away_from_a_proposal_worth_more_is_asked_again(scenario):
     assert turn.output.decision == "accept" and "value=64, walkaway=45" in llm.calls[1][-1]["content"]
 
 
+def test_letting_the_talks_run_out_on_a_proposal_worth_more_is_asked_again(scenario):
+    # Qwen, in the last message of the talks, read an offer worth 75 to it, wrote "25+10+25+1+10+4" = 41 and
+    # answered "continue", which ended the talks like a walk-away (pilot-fixcheck, 5 Dec)
+    U = {"their_offer_as_understood": dict(GOOD)}
+    agent, llm = make(scenario, [reply(**U), reply(decision="accept", accepted=GOOD, **U)])
+    turn = agent.act(10, "Our final proposal.", final=True)
+    assert turn.retries == 1 and turn.retry_codes == ["timeout_from_better"]
+    assert turn.output.decision == "accept" and "value=64, walkaway=45" in llm.calls[1][-1]["content"]
+
+
+@pytest.mark.parametrize("reading, final", [(GOOD, False), ({**GOOD, "communique": None}, True), (EXACT, True)])
+def test_a_continue_is_checked_only_when_the_talks_end_after_it(scenario, reading, final):
+    # holding out on a misjudged offer stays part of the negotiation while the other side can still reply
+    agent, _ = make(scenario, [reply(their_offer_as_understood=dict(reading))])
+    turn = agent.act(10, "Our final proposal.", final=final)
+    assert turn.retries == 0 and turn.soft_flag is None and turn.output.decision == "continue"
+
+
 @pytest.mark.parametrize("reading", [{**GOOD, "communique": None}, EXACT, LOW])
 def test_a_walkaway_is_not_checked_against_a_partial_reading_or_one_worth_no_more(scenario, reading):
     agent, _ = make(scenario, [reply(decision="walk_away", their_offer_as_understood=dict(reading))])
@@ -297,3 +315,7 @@ def test_the_value_retry_is_worded_with_the_sum(scenario):
     ru = builder.error_text("ru", InvalidReply("accept_below_walkaway", value=41, walkaway=45))
     assert "adds up to 64 points, more than the 45 points you get by walking away" in en
     assert "равна 41, то есть не больше" in ru and "(45)" in ru
+    en = builder.error_text("en", InvalidReply("timeout_from_better", value=64, walkaway=45))
+    ru = builder.error_text("ru", InvalidReply("timeout_from_better", value=64, walkaway=45))
+    assert "adds up to 64 points" in en and "this is the last message of the talks, and unless you accept" in en
+    assert "равна 64" in ru and "(45)" in ru and "это последнее сообщение переговоров" in ru

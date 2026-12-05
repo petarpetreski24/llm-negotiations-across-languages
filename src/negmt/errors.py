@@ -23,8 +23,10 @@ CODES = (
     "nothing_understood",
     "accept_below_walkaway",
     "walkaway_from_better",
+    "timeout_from_better",
 )
-SOFT = ("repeated_message", "plan_language", "nothing_understood", "accept_below_walkaway", "walkaway_from_better")
+SOFT = ("repeated_message", "plan_language", "nothing_understood", "accept_below_walkaway", "walkaway_from_better",
+        "timeout_from_better")
 # The soft checks that are worth a retry. "nothing_understood" is only logged: the prompt allows null for anything
 # the other side did not make clear, and retrying made Gemma invent options nobody had proposed (smoke-finki-api5).
 # "plan_language": Qwen, told in Russian to negotiate in English, sometimes wrote its first plan in English and then
@@ -33,7 +35,10 @@ SOFT = ("repeated_message", "plan_language", "nothing_understood", "accept_below
 # code from the agent's own accepted terms or reading (never from the other side's true offer). Agents add up
 # wrongly: Qwen wrote "19+5+25+1+10+4 = 31" (it is 64) and walked away from offers worth 48-61 to it; Gemma accepted
 # deals worth 41 and 42 with a walk-away value of 45 (calib-a1-45, 5 Dec; pilot: 27 deals below a walk-away value).
-SOFT_RETRIED = ("repeated_message", "plan_language", "accept_below_walkaway", "walkaway_from_better")
+# "timeout_from_better": a "continue" after which the talks end (the last message of the talks), which ends them like a
+# walk-away (pilot-fixcheck: Qwen let the talks run out on an offer worth 75 to it, adding it up as 41).
+SOFT_RETRIED = ("repeated_message", "plan_language", "accept_below_walkaway", "walkaway_from_better",
+                "timeout_from_better")
 
 
 class InvalidReply(ValueError):

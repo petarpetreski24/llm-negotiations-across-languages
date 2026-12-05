@@ -145,3 +145,67 @@ def test_cli_writes_report_and_figures(logs, tmp_path):
         assert (out / "tables" / f"{name}.csv").exists()
     for fig in ("agreement_by_cell", "time_to_agreement", "concessions", "misreads"):
         assert (out / "figures" / f"{fig}.pdf").exists()
+
+
+def test_illusory_agreement_from_changed_terms_is_told_apart(scenario, cells, tmp_path):
+    """An "acceptance" whose terms differ from the acceptor's own reading of the other side's offer is a counter-offer,
+    not a misunderstanding (pilot-fixcheck, 5 Dec); after a misreading the accepted terms equal the reading."""
+    import json
+
+    from negmt.llm.fake import ScriptedLLM
+    from negmt.orchestrator import run_negotiation
+    from negmt.translation.fake import CorruptingTranslator
+    from tests.test_orchestrator import fakes, spec_for, translators
+
+    nash = scenario.nash_point().deal
+    changed = {**nash, "communique": 0}  # still worth far more than walking away to Veskaria
+
+    def reply(message, offer, decision="continue", accepted=None, understood=None):
+        return json.dumps({"message": message, "my_offer": offer, "their_offer_as_understood": understood or {},
+                           "decision": decision, "accepted_terms": accepted, "plan": "p"})
+
+    spec = spec_for(cells, "A1")
+    llms = {
+        "aldoria": ScriptedLLM([reply("We propose a five-year filling period and the other terms listed.", nash),
+                                reply("We accept the terms we proposed.", nash, "accept", nash, changed)]),
+        "veskaria": ScriptedLLM([reply("We accept your proposal, with one final change to the statement.", changed,
+                                       "accept", changed, nash)]),
+    }
+    run_negotiation(spec, scenario, llms, PlainPromptBuilder(), translators(), log_dir=tmp_path / "changed")
+    t = tables.load(tmp_path / "changed", scenario)
+    assert t.runs["illusory"].all() and t.runs["illusory_changed_terms"].all()
+
+    spec = spec_for(cells, "B2")
+    trans = {"fake-nllb": CorruptingTranslator("fake-nllb"), "fake-tg": TaggingTranslator("fake-tg")}
+    run_negotiation(spec, scenario, fakes(scenario, spec), PlainPromptBuilder(), trans, log_dir=tmp_path / "misread")
+    t = tables.load(tmp_path / "misread", scenario)
+    assert t.runs["illusory"].all() and not t.runs["illusory_changed_terms"].any()
+
+
+def test_walking_away_from_ones_own_accepted_proposal_is_told_apart(scenario, cells, tmp_path):
+    """A side that walks away right after the other side accepted its own latest proposal (pilot-fixcheck, 5 Dec:
+    Gemma proposing terms worth less to it than walking away) is counted apart; other walk-aways are not."""
+    import json
+
+    from negmt.llm.fake import ScriptedLLM
+    from negmt.orchestrator import run_negotiation
+    from tests.test_orchestrator import spec_for, translators
+
+    nash = scenario.nash_point().deal
+    other = {**nash, "communique": 0}
+
+    def reply(message, offer, decision="continue", accepted=None):
+        return json.dumps({"message": message, "my_offer": offer, "their_offer_as_understood": {},
+                           "decision": decision, "accepted_terms": accepted, "plan": "p"})
+
+    for name, veskaria, expected in [
+        ("own", reply("We accept your proposal as it stands.", nash, "accept", nash), True),
+        ("other", reply("We propose a different joint statement instead.", other), False),
+    ]:
+        llms = {"aldoria": ScriptedLLM([reply("We propose a five-year filling period and the other terms listed.", nash),
+                                        reply("We have to walk away from these talks.", nash, "walk_away")]),
+                "veskaria": ScriptedLLM([veskaria])}
+        run_negotiation(spec_for(cells, "A1"), scenario, llms, PlainPromptBuilder(), translators(),
+                        log_dir=tmp_path / name)
+        t = tables.load(tmp_path / name, scenario)
+        assert t.runs["walk_away"].all() and t.runs["own_offer_refused"].tolist() == [expected]

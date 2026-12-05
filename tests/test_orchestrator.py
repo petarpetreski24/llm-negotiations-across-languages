@@ -120,3 +120,32 @@ def test_deal_below_batna_is_flagged_without_nash_product(scenario, cells):
     assert res.outcome.status == "deal"
     assert res.outcome.utility["aldoria"] == 100 and res.outcome.below_batna == ["veskaria"]
     assert res.outcome.nash_product is None
+
+
+def test_only_a_continue_after_which_the_talks_end_gets_the_value_check(scenario, cells):
+    """A "continue" in the last message of the talks, or in the reply to an acceptance made in the other side's last
+    message, ends the talks like a walk-away, so it is checked against the agent's reading (pilot-fixcheck, 5 Dec);
+    earlier "continue" replies are not, including the first mover's own last message."""
+    import json
+
+    nash = scenario.nash_point().deal  # worth far more than walking away to both sides
+
+    def reply(message, decision="continue", reading=None, accepted=None):
+        return json.dumps({"message": message, "my_offer": nash, "their_offer_as_understood": reading or {},
+                           "decision": decision, "accepted_terms": accepted, "plan": "p"})
+
+    spec = spec_for(cells, "A1", max_rounds=2)
+    first, second = spec.first_mover, next(r for r in scenario.roles if r != spec.first_mover)
+    # the talks run out: only the second mover's last message (turn 4) is asked again, twice, then taken
+    llms = {first: ScriptedLLM([reply("We open."), reply("We hold.", reading=nash)]),
+            second: ScriptedLLM([reply("We reply.", reading=nash)] + [reply("We wait.", reading=nash)] * 3)}
+    res = run_negotiation(spec, scenario, llms, PlainPromptBuilder(), translators())
+    assert res.outcome.status == "timeout"
+    assert [t.retry_codes for t in res.turns] == [[], [], [], ["timeout_from_better"] * 2]
+    assert res.turns[-1].soft_flag == "timeout_from_better"
+    # the second mover accepts in its last message; the first mover's reply is final and is asked again
+    llms = {first: ScriptedLLM([reply("We open."), reply("We hold.", reading=nash), reply("We wait.", reading=nash),
+                                reply("We accept.", "accept", nash, nash)]),
+            second: ScriptedLLM([reply("We reply.", reading=nash), reply("We accept.", "accept", nash, nash)])}
+    res = run_negotiation(spec, scenario, llms, PlainPromptBuilder(), translators())
+    assert res.outcome.status == "deal" and [t.retry_codes for t in res.turns][-1] == ["timeout_from_better"]

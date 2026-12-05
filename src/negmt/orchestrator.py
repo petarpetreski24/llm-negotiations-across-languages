@@ -55,7 +55,8 @@ def run_negotiation(
         other = proto.other(speaker)
         agent = agents[speaker]
         try:
-            turn = agent.act((proto.turns + 2) // 2, inbox[speaker])  # round of the turn about to happen
+            # round of the turn about to happen; final: the talks end after it unless it accepts (protocol.step)
+            turn = agent.act((proto.turns + 2) // 2, inbox[speaker], final=proto.turns + 1 >= proto.max_turns)
         except AgentFailure as err:
             proto.fail(str(err))
             break

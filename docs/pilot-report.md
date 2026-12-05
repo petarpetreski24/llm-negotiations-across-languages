@@ -25,7 +25,7 @@ It found three more things:
 Kept as findings, not fixed, because they are what the study measures:
 - NLLB's unit errors on Qwen's abbreviation "bcm" (finding 5);
 - the joint-statement trap (finding 6);
-- the Russian-instructed side scoring less (finding 7, preliminary);
+- the Russian-instructed side scoring less (finding 7, preliminary; the gap shrank after the fixes);
 - the translators mangling the fictional country names (finding 12).
 
 Infrastructure (§1):
@@ -52,6 +52,7 @@ Infrastructure (§1):
   - The problem: each assistant monitor runs `watch_console.sh` for at most 30 minutes. When a monitor timed out, the script and its `tail`/`awk` kept running. 12 of them, each holding the console logs open, had piled up from the pilot and the calibration. Over the 25-hour main runs, there would have been about 50.
   - The fix: the script now ends when the process that started it is gone (`tail --pid`) or when every experiment it watches has ended. Both cases were tested.
   - The leftovers were stopped.
+  - Confirmed during the check run: a watch that expired left no process behind.
 - **Stopping a run from an assistant session does not stop the runner on Windows:**
   - Stopping the calibration's background shell left `run_experiments.sh` and its Python runner running, and the step went on.
   - This is harmless (the step was let to finish), but to stop a run, stop the runner process itself, or press Ctrl+C in the window that started it.

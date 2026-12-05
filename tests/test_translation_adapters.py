@@ -80,6 +80,16 @@ def test_list_markers_are_kept_out_of_translation():
         "OUR PROPOSAL:\n1. FILL IN 3 YEARS. THEN REVIEW.\n2) 25 BCM.\n- JOINT COMMISSION\n\nTHANK YOU."
 
 
+def test_nllb_input_is_cleaned_like_its_training_data():
+    # NLLB dropped «quoted» phrases (smoke-finki-api4, 5 Dec); with straight quotes it keeps them
+    assert mt_service.preprocess("Формулировка «принимает к сведению» неприемлема.") == \
+        'Формулировка "принимает к сведению" неприемлема.'
+    assert mt_service.preprocess("“Yes” — 35 bcm… a​b\tc") == '"Yes" - 35 bcm... a b c'
+    segs, sentences = mt_service.prepare("1. «Да». Нет.\n2) “No”.")
+    assert segs == [("1. ", ["«Да».", "Нет."]), ("2) ", ["“No”."])]  # markers and splitting unchanged
+    assert sentences == ['"Да."', "Нет.", '"No."']  # Moses (en) also moves a full stop inside the quotes
+
+
 class EchoEngine:
     model_name = "echo"
 
@@ -92,9 +102,9 @@ def test_service_endpoints():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        assert httpx.get(f"{base}/health").json() == {"ok": True, "model": "echo"}
+        assert httpx.get(f"{base}/health").json() == {"ok": True, "model": "echo", "preprocess": mt_service.PREPROCESS}
         res = NLLBServiceTranslator(base, name="nllb").translate("da", "ru", "en")
-        assert res.text == "DA" and res.meta["model"] == "echo"
+        assert res.text == "DA" and res.meta["model"] == "echo" and res.meta["preprocess"] == mt_service.PREPROCESS
         assert httpx.post(f"{base}/translate", json={"text": "x", "src": "en", "tgt": "fr"}).status_code == 400
         assert httpx.post(f"{base}/translate", content=b"not json").status_code == 400
     finally:

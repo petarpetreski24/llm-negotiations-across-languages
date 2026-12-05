@@ -100,6 +100,7 @@ def test_agent_failure_ends_run_as_error(scenario, cells):
     llms = {"aldoria": ScriptedLLM(["bad", "bad", "bad"]), "veskaria": ScriptedLLM([])}
     res = run_negotiation(spec, scenario, llms, PlainPromptBuilder(), translators())
     assert res.outcome.status == "error" and "aldoria" in res.outcome.error
+    assert "last reply: 'bad'" in res.outcome.error  # what the model sent is kept with the error
 
 
 def test_logs_are_self_contained(scenario, cells, tmp_path):

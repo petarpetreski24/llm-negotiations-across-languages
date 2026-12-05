@@ -17,11 +17,14 @@ CODES = (
     "unknown_issue",
     "empty_message",
     "wrong_language",
-    # soft checks (agent.py): retried, but accepted on the last attempt so a run never fails on them
+    # soft checks (agent.py): never fail a run; logged on the turn if the reply taken still has them
     "repeated_message",
     "nothing_understood",
 )
 SOFT = ("repeated_message", "nothing_understood")
+# The soft checks that are worth a retry. "nothing_understood" is only logged: the prompt allows null for anything
+# the other side did not make clear, and retrying made Gemma invent options nobody had proposed (smoke-finki-api5).
+SOFT_RETRIED = ("repeated_message",)
 
 
 class InvalidReply(ValueError):

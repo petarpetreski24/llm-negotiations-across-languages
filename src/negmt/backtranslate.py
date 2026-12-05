@@ -1,7 +1,7 @@
 """Back-translate every machine-translated message, with a different system than the forward one.
 
     python -m negmt.backtranslate analysis/out/main/tables/messages.csv --out analysis/out/main/backtranslation.csv
-        [--system translategemma-27b] [--alt nllb-200-3.3b] [--concurrency 16] [--cometkiwi] [--include-roundtrip]
+        [--system mistral-small-mt] [--alt nllb-200-600m] [--concurrency 8] [--cometkiwi] [--include-roundtrip]
 
 Input: the messages table from `python -m negmt.analysis`. For each message translated src -> tgt
 (delivered_text), it translates delivered_text back tgt -> src with --system, or with --alt when
@@ -73,9 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m negmt.backtranslate", description=__doc__.splitlines()[0])
     p.add_argument("messages")
     p.add_argument("--out", required=True)
-    p.add_argument("--system", default="translategemma-27b")
-    p.add_argument("--alt", default="nllb-200-3.3b")
-    p.add_argument("--concurrency", type=int, default=16)
+    p.add_argument("--system", default="mistral-small-mt")
+    p.add_argument("--alt", default="nllb-200-600m")
+    p.add_argument("--concurrency", type=int, default=8)  # FINKI key: 10 parallel
     p.add_argument("--models", default=str(ROOT / "configs" / "models.yaml"))
     p.add_argument("--cometkiwi", action="store_true", help="add a CometKiwi score for each forward translation")
     p.add_argument("--include-roundtrip", action="store_true")

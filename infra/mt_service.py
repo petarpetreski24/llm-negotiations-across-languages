@@ -3,21 +3,24 @@
     python infra/mt_service.py --model facebook/nllb-200-distilled-600M --port 8003            # laptop, CPU
     python infra/mt_service.py --model facebook/nllb-200-3.3B --port 8003 --device cuda       # FINKI GPU
 
-POST /translate {"text": "...", "src": "en", "tgt": "ru"} -> {"text", "model", "sentences", "ms"}
-GET  /health -> {"ok": true, "model": "..."}
+POST /translate {"text": "...", "src": "en", "tgt": "ru"} -> {"text", "model", "sentences", "preprocess", "ms"}
+GET  /health -> {"ok": true, "model": "...", "preprocess": "..."}
 
 NLLB is trained on single sentences, so each message is split into sentences, translated in
-one batch, and joined again. Paragraph breaks are kept. Standard library server only; needs
-torch and transformers (the `localmt` extra). One request is translated at a time.
+one batch, and joined again. Paragraph breaks are kept. Each sentence is first cleaned the way
+NLLB's training data was (`preprocess`). Standard library server only; needs torch,
+transformers and sacremoses (the `localmt` extra). One request is translated at a time.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 CODES = {"en": "eng_Latn", "ru": "rus_Cyrl"}
@@ -49,6 +52,36 @@ def rebuild(segments: list[tuple[str, list[str]]], translated: list[str]) -> str
                      for marker, sents in segments)
 
 
+# Reported by /health and with every translation, so the logs show which input cleaning was used.
+PREPROCESS = "stopes: moses punctuation (en), non-printing to space, NFKC"
+
+
+@functools.lru_cache(maxsize=1)
+def _moses():
+    from sacremoses import MosesPunctNormalizer
+
+    mpn = MosesPunctNormalizer(lang="en")
+    mpn.substitutions = [(re.compile(r), sub) for r, sub in mpn.substitutions]
+    return mpn
+
+
+def preprocess(sentence: str) -> str:
+    """Clean a sentence the way NLLB's training data was cleaned (Meta's Stopes pipeline, also used by the public
+    NLLB demos): Moses punctuation normalization, non-printing characters to spaces, NFKC.
+    Without it NLLB drops «quoted» Russian phrases: in smoke-finki-api4 (5 Dec) it left out the quoted communique
+    wording in 7 of 15 such sentences ("Формулировка «принимает к сведению» не пройдет наш парламент" became
+    "The wording will not pass our parliament"); with straight quotes it kept all 15."""
+    s = _moses().normalize(sentence)
+    s = "".join(" " if unicodedata.category(c)[0] == "C" else c for c in s)
+    return unicodedata.normalize("NFKC", s)
+
+
+def prepare(text: str) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """A message's segments, and its sentences as the model receives them."""
+    segments = segment(text)
+    return segments, [preprocess(s) for _, sents in segments for s in sents]
+
+
 class NLLB:
     def __init__(self, model_name: str, device: str = "cpu", max_new_tokens: int = 256, num_beams: int = 4):
         import torch
@@ -65,8 +98,7 @@ class NLLB:
         self.lock = threading.Lock()
 
     def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
-        segments = segment(text)
-        sentences = [s for _, sents in segments for s in sents]
+        segments, sentences = prepare(text)
         if not sentences:
             return text, 0
         with self.lock, self.torch.inference_mode():
@@ -97,8 +129,7 @@ class NLLBCT2(NLLB):
         self.lock = threading.Lock()
 
     def translate(self, text: str, src: str, tgt: str) -> tuple[str, int]:
-        segments = segment(text)
-        sentences = [s for _, sents in segments for s in sents]
+        segments, sentences = prepare(text)
         if not sentences:
             return text, 0
         with self.lock:
@@ -123,7 +154,7 @@ def make_handler(engine: NLLB):
 
         def do_GET(self):
             if self.path == "/health":
-                self._send(200, {"ok": True, "model": engine.model_name})
+                self._send(200, {"ok": True, "model": engine.model_name, "preprocess": PREPROCESS})
             else:
                 self._send(404, {"error": "not found"})
 
@@ -142,7 +173,7 @@ def make_handler(engine: NLLB):
                 out, n = engine.translate(text, src, tgt)
             except Exception as err:  # report, keep serving
                 return self._send(500, {"error": f"{type(err).__name__}: {err}"})
-            self._send(200, {"text": out, "model": engine.model_name, "sentences": n,
+            self._send(200, {"text": out, "model": engine.model_name, "sentences": n, "preprocess": PREPROCESS,
                              "ms": round((time.perf_counter() - t0) * 1000, 1)})
 
         def log_message(self, fmt, *args):  # quiet: one line per request is enough

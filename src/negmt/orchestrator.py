@@ -76,7 +76,7 @@ def run_negotiation(
                 retrieved=turn.retrieved, prompt_sha=turn.prompt_sha, turn_message=turn.turn_message,
                 raw=turn.raw, output=out,
                 lang_detected=turn.lang_detected, retries=turn.retries, retry_codes=turn.retry_codes,
-                soft_flag=turn.soft_flag, usage=turn.usage, ms=turn.ms,
+                soft_flag=turn.soft_flag, rejected_raw=turn.rejected_raw, usage=turn.usage, ms=turn.ms,
                 comprehension=comprehension, channel=chan,
             )
         )

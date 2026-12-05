@@ -45,14 +45,33 @@ def test_invalid_reply_is_retried(scenario, bad):
     agent, llm = make(scenario, [bad, reply()])
     turn = agent.act(1, None)
     assert turn.retries == 1 and len(turn.retry_codes) == 1 and turn.retry_codes[0] not in SOFT
+    assert turn.rejected_raw == [bad]  # logged, so the failing replies can be inspected (gate G1)
     assert "invalid" in llm.calls[1][-1]["content"]
     assert len(agent.history) == 2  # failed attempt not kept
 
 
+def test_every_call_gets_its_own_seed(scenario):
+    # one seed for every call made Qwen repeat earlier plans word for word (smoke-finki-api4, 5 Dec)
+    def seeds(role, run_seed):
+        spec = AgentSpec(role=role, persona="dove", instr_lang="en", dialog_lang="en", model="scripted")
+        llm = ScriptedLLM(["not json", reply(), reply()])
+        agent = Agent(spec, scenario, llm, PlainPromptBuilder(), max_rounds=10, seed=run_seed)
+        agent.act(1, None)  # rejected attempt + retry
+        agent.act(2, None)
+        return llm.seeds
+
+    first = seeds("aldoria", 1234)
+    assert len(set(first)) == 3 and 1234 not in first  # turns and attempts differ
+    assert seeds("aldoria", 1234) == first  # deterministic, so a replayed run finds its replies in the cache
+    assert not set(seeds("veskaria", 1234)) & set(first)  # the other side samples with other seeds
+    assert seeds("aldoria", None) == [None, None, None]
+
+
 def test_gives_up_after_three_bad_replies(scenario):
     agent, _ = make(scenario, ["x", "y", "z"])
-    with pytest.raises(AgentFailure):
+    with pytest.raises(AgentFailure) as failure:
         agent.act(1, None)
+    assert "(not_json, not_json, not_json)" in str(failure.value) and "last reply: 'z'" in str(failure.value)
 
 
 def test_russian_speaker(scenario):
@@ -151,11 +170,13 @@ def test_accepting_may_repeat_earlier_wording(scenario):
     assert agent.act(2, "We accept your offer.").retries == 0
 
 
-def test_all_null_understood_offer_after_the_other_side_spoke_is_retried(scenario):
-    understood = dict(OFFER)
-    agent, _ = make(scenario, [reply(), reply(their_offer_as_understood=understood)])
-    turn = agent.act(1, "Our offer: three years, 25 billion cubic metres ...")
-    assert turn.retries == 1 and turn.output.their_offer_as_understood == understood
-    assert turn.retry_codes == ["nothing_understood"]
+def test_all_null_understood_offer_after_the_other_side_spoke_is_logged_not_retried(scenario):
+    # a retry made Gemma invent options the other side had not proposed (smoke-finki-api5)
+    agent, llm = make(scenario, [reply(), reply(their_offer_as_understood=dict(OFFER))])
+    turn = agent.act(1, "We cannot accept conditions that ignore our people's right to water.")
+    assert turn.retries == 0 and turn.retry_codes == [] and len(llm.seeds) == 1
+    assert turn.output.their_offer_as_understood == {i: None for i in scenario.issue_ids}
+    assert turn.soft_flag == "nothing_understood"  # still counted by the summary
     agent2, _ = make(scenario, [reply()])
-    assert agent2.act(1, None).retries == 0  # opening turn: nothing to understand yet
+    opening = agent2.act(1, None)
+    assert opening.retries == 0 and opening.soft_flag is None  # opening turn: nothing to understand yet

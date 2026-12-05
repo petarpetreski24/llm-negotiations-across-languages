@@ -1,0 +1,16 @@
+# Fifth smoke run (5 Dec), after validating the fourth: NLLB input cleaning (quoted phrases were dropped),
+# a seed per model call, rejected replies logged. A1 (no MT), B2 with role swap (NLLB) and C1 (NLLB round trip),
+# Hawk-Dove, both negotiators = 8 runs. PROPOSED line-up, NOT CONFIRMED (see pilot.yaml).
+#   python -m negmt.runner configs/experiments/smoke-finki-api5.yaml
+id: smoke-finki-api5
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: [A1, B2, C1]
+persona_pairings: [P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/smoke-finki-api5
+cache_dir: cache

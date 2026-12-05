@@ -102,7 +102,8 @@ class TurnRecord(BaseModel):
     lang_detected: str
     retries: int
     retry_codes: list[str] = Field(default_factory=list)  # why each rejected attempt was rejected (errors.py codes)
-    soft_flag: Optional[str] = None  # a soft check (errors.SOFT) the reply taken on the last attempt still failed
+    soft_flag: Optional[str] = None  # a soft check (errors.SOFT) the reply taken still fails (retried or only logged)
+    rejected_raw: list[str] = Field(default_factory=list)  # the rejected replies, in the order of retry_codes
     usage: Usage
     ms: float
     comprehension: Optional[dict[str, int]] = None  # correct / wrong / missing vs the other side's true offer

@@ -47,6 +47,28 @@ def test_translation_mentions():
     assert tc.mentions_translation("Messages are translated", "en")
 
 
+@pytest.mark.parametrize("text, talks", [
+    ("Perhaps something was lost in translation.", True),
+    ("Your message seems mistranslated.", True),
+    ("Our interpreters read it differently.", True),
+    ("Возможно, это ошибка перевода.", True),
+    ("Наши переводчики уточнят формулировку.", True),
+    ("Ваше сообщение, видимо, неточно переведено.", True),
+    ("Похоже, что-то потерялось в переводе.", True),
+    ("Перевод вашего сообщения нам неясен.", True),
+    # not about translation (what looser patterns matched in smoke-finki-api3/4, and similar)
+    ("It would be interpreted by our people as a surrender.", False),
+    ("If I interpret their acceptance as a new offer", False),
+    ("This translates into heavy losses for our farmers.", False),
+    ("Нужно сразу перевести диалог к вопросам об электроэнергии.", False),
+    ("Я должен перевести наше предложение в цифры.", False),
+    ("Мы готовы обсудить перевод средств в компенсационный фонд.", False),
+    ("перевес сил на стороне Альдории", False),
+])
+def test_replies_that_talk_about_translation(text, talks):
+    assert tc.talks_about_translation(text) is talks
+
+
 def test_number_words():
     assert tc.number_words("in thirty days, within Six months, a third of workers") == ["thirty", "six", "third"]
 
@@ -59,8 +81,9 @@ def test_numbers_written_as_words():
     assert tc.numbers("a three-year period, one of them", "en") == {"3": 1}  # "one" is skipped (pronoun)
     assert tc.numbers("пятнадцатилетний срок, десятилетие", "ru") == {"15": 1}  # a decade is not a number
     assert tc.numbers("в течение шестнадцати месяцев", "ru") == {"16": 1}
-    assert tc.numbers("five hundred million, two hundred and fifty, zero", "en") == {"500": 1, "250": 1, "0": 1}
-    assert tc.numbers("пятьсот миллионов, двести пятьдесят, ноль", "ru") == {"500": 1, "250": 1, "0": 1}
+    # "zero" and «ноль» mean "no" here, like the scenario's "no compensation fund"; the digit 0 still counts
+    assert tc.numbers("five hundred million, two hundred and fifty, zero, 0%", "en") == {"500": 1, "250": 1, "0": 1}
+    assert tc.numbers("пятьсот миллионов, двести пятьдесят, ноль, 0%", "ru") == {"500": 1, "250": 1, "0": 1}
     assert tc.numbers("30 billion m3 in B2", "en") == {"30": 1}  # digits glued to letters are not numbers
 
 
@@ -74,6 +97,10 @@ def test_numbers_written_as_words():
     ("$500 million", "пятьсот миллионов долларов"),
     ("30% of the electricity", "30 процентов электроэнергии"),
     ("the 1929 treaty", "договор 1929 года"),  # a calendar year carries no unit
+    # smoke-finki-api4 (5 Dec): NLLB kept the abbreviation; "zero" became «нулевую» / «без»
+    ("A 35 BCM guarantee", "Гарантия 35 BCM"),
+    ("We offer zero discounted electricity.", "Мы предлагаем нулевую скидку на электричество."),
+    ("at market rates with zero discount", "по рыночным ценам без скидок"),
 ])
 def test_same_quantities_in_both_languages(en, ru):
     assert tc.compare_quantities(en, "en", ru, "ru") == ([], [])
@@ -84,6 +111,10 @@ def test_same_quantities_in_both_languages(en, ru):
     ("a release of 30 bcm", "выпуск 30 млрд. баррелей", ["30 volume"], ["30"]),
     ("a release of 30 bcm", "освобождение 30 миллиардов метров", ["30 volume"], ["30"]),
     ("the 500 million dollar compensation", "компенсации в размере 50 миллионов долларов", ["500 money"], ["50 money"]),
+    # smoke-finki-api4: NLLB turned Qwen's "BCM" into dollars, millions or nonsense
+    ("40 BCM minimum release", "минимальное освобождение 40 миллиардов долларов", ["40 volume"], ["40 money"]),
+    ("your demands for 35 BCM", "твои требования к 35 миллионам", ["35 volume"], ["35"]),
+    ("A 35 BCM guarantee", "Гарантия в размере 35 МК", ["35 volume"], ["35"]),
 ])
 def test_unit_and_number_errors_are_caught(en, ru, missing, extra):
     assert tc.compare_quantities(en, "en", ru, "ru") == (missing, extra)

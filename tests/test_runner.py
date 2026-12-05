@@ -228,3 +228,24 @@ def test_several_negotiators_share_one_grid(cells, tmp_path):
     specs = plan_runs(e, variants, pairings)
     assert [s.agents["aldoria"].model for s in specs] == ["qwen3.8-27b", "gemma-4-31b"] * 2
     assert len({s.run_id for s in specs}) == 4  # the model is part of the run id
+
+
+def test_check_fails_on_an_nllb_service_without_input_cleaning(capsys):
+    from negmt.runner import check_endpoints
+    from negmt.translation.base import TranslationResult
+
+    class Service:  # what NLLBServiceTranslator looks like to the check
+        def __init__(self, health):
+            self._health = health
+
+        def translate(self, text, src, tgt):
+            return TranslationResult(text="Мы согласны.", system="nllb")
+
+        def health(self):
+            return self._health
+
+    exp = Experiment(id="x", model=[], reps=1, mt_systems={"MT1": "nllb"})
+    old = {"ok": True, "model": "nllb-600m"}
+    assert check_endpoints(exp, {}, None, lambda name: Service(old)) == 1
+    assert "restart infra/mt_service.py" in capsys.readouterr().out
+    assert check_endpoints(exp, {}, None, lambda name: Service({**old, "preprocess": "stopes"})) == 0

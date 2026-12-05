@@ -105,9 +105,11 @@ class ScriptedLLM:
         self.responses = list(responses)
         self.model = model
         self.calls: list[list[dict[str, str]]] = []
+        self.seeds: list = []
 
     def generate(self, system, messages, schema, *, seed=None, temperature=None) -> LLMResponse:
         self.calls.append([dict(m) for m in messages])
+        self.seeds.append(seed)
         if not self.responses:
             raise RuntimeError("ScriptedLLM ran out of responses")
         return LLMResponse(text=self.responses.pop(0), model=self.model)

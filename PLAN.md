@@ -1,6 +1,6 @@
 # Lost in Translation? Working plan (v5: FINKI's hosted models)
 
-Draft for team review. Last updated Fri 4 Dec 2026. Paper due **Mon 21 Dec 2026** (MIPRO 2027, AIS track).
+Draft for team review. Last updated Sat 5 Dec 2026. Paper due **Mon 21 Dec 2026** (MIPRO 2027, AIS track).
 
 > **v5 (4 Dec): what changed.** FINKI gave us an API key for three hosted models instead of GPUs. The study now runs with this line-up *(proposed, not confirmed)*:
 >
@@ -15,7 +15,7 @@ Draft for team review. Last updated Fri 4 Dec 2026. Paper due **Mon 21 Dec 2026*
 >
 > - **Measured on 4 Dec** (three 12-negotiation smoke runs, [infra/local/README.md](infra/local/README.md)): ~64,000 tokens per negotiation (Qwen ~83,000, Gemma ~45,000); the key allows 100,000 tokens per minute, 10 parallel requests and 100 requests per minute, so the pilot plus the A/A test take ~6 hours and the main grid ~22–32 hours.
 > - **Family separation still holds:** Mistral is a third family, so no negotiator is translated or back-translated by its own family, and the judge never grades its own family's translations.
-> - **Gemma is not deterministic under a fixed seed** (Qwen and Mistral are), so exact replay comes from the cached replies and the logs, and the paper says so.
+> - **No hosted model reproduces a reply from its seed** under the load of a run (5 Dec: six identical requests sent in parallel with the same seed gave six different replies, for Qwen and for Gemma), so exact replay comes from the cached replies and the logs, and the paper says so. Each model call gets its own seed, derived from the run seed, the role, the round and the attempt (§14).
 > - **Gates G8 and G9 change** (§14): G8 checks that Mistral is the stronger MT system, because there is no second LLM translator on the key; G9 measures hours on the key instead of GPU-hours.
 > - The rest of this plan describes the v4 GPU design; where it names other models, the table above applies.
 
@@ -291,7 +291,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 ## 14. Testing and validation
 
-- **Software (in place):** 270 pytest tests (4 Dec; 252 on 29 Nov), covering:
+- **Software (in place):** 295 pytest tests (5 Dec; 270 on 4 Dec, 252 on 29 Nov), covering:
   - scoring, Pareto and Nash; protocol rules, including the confirmation turn
   - translation routing per cell; agent validation and retries; no repeated briefing sections
   - end-to-end negotiations for all 12 cells x 2 pairings with fake models
@@ -299,6 +299,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - the model client against a mock server (vLLM and llama.cpp request forms); NLLB service and LLM translator; response cache; runner resume, progress and crash reporting; several negotiators in one experiment
   - English and Russian prompts for every role, persona and dialogue language; the number-and-unit check on the errors seen in the smoke run; the Russian materials' checks and the review spreadsheet
   - the analysis on fake negotiations with known outcomes (deals, missed deals, contrasts, models, figures); back-translation routing and resume; the TranslateGemma client in both modes; the G8 comparison and its verdict; the judge (schema, category fix, resume, retries, reviewer sheet round trip, kappa); CometKiwi's offline encoder
+  - *added 5 Dec:* the NLLB service's input cleaning and the `--check` guard for it; a separate seed for every model call; rejected replies kept in the log; the G3 check on replies that talk about translation (true and figurative uses in both languages); the number check on the fourth run's false flags
 - **Laptop smoke runs (28 Nov, done):** 12 negotiations covering every channel type (none, NLLB, LLM translator, both round trips) with a 4B model on a llama.cpp server, distilled NLLB and BGE-M3. 84 replies: 0 crashes, 0 retries, every message and plan in the right language, 0 mentions of translation, schema enforced by the server. 15–29 minutes per negotiation on the laptop's CPU. All 12 ended in a walk-away (4-message limit, weak model). What they changed: the number-and-unit check, no repeated briefing sections, progress lines, the summary command, the token and memory figures in §12.
 - **Pre-FINKI checks (29 Nov, done):**
   - **Chat templates, checked 29 Nov with each checkpoint's real tokenizer files:** Qwen3.8-27B-FP8 takes a system message and, with `enable_thinking: false`, inserts an empty `<think></think>` block; Gemma 4 31B (Red Hat FP8) has its own system turn and an empty thought channel with thinking off (its default); TranslateGemma's template renders Google's instruction ("You are a professional English (en) to Russian (ru) translator ...") from the `en` / `ru` codes, and the client now drops the template's `<bos>` because vLLM adds its own; Hy-MT2-7B is `HunYuanDenseV1ForCausalLM` with no custom code;
@@ -312,6 +313,13 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - **FINKI smoke test (first day of access):** [smoke-finki.yaml](configs/experiments/smoke-finki.yaml), 24 runs (every cell variant, both negotiators). Passes if nothing crashes, every reply is valid within 2 retries, every message is in its dialogue language, and 5 opening messages read sensibly.
 - **Hosted smoke runs (4 Dec, done):** `smoke-finki-api`, `-api2`, `-api3` (12 runs each: A2, B2, B3 with role swaps, C1; Hawk-Dove; both negotiators). They led to the plan written first, units spelled out in the English option labels, NLLB list handling, the soft checks and Gemma's JSON mode. Third run: 0 crashes, 11 deals and 1 walk-away, no deal below a walk-away value, 10 of 125 translations changed a number or unit, every message and plan in the right language, 0 mentions of translation. Results in [infra/local/README.md](infra/local/README.md).
 - **Validation before the pilot (4 Dec, done):** the analysis reproduces the summary's numbers on the smoke logs; back-translation (NLLB ↔ Mistral), CometKiwi, the judge's error labels and offer extraction (Gemma) and the G8 comparison run end to end on them; `--check` reaches every model, translator and the embedder the pilot needs.
+- **Fourth smoke run and its validation (5 Dec, done):** `smoke-finki-api4`, the pilot's six cells (18 runs, both negotiators): 0 crashes, 14 deals and 4 walk-aways (3 of them missed deals), one deal below a walk-away value, 0 mentions of translation, 11 translations with a changed number or unit (10 real). Every run was rebuilt from its log and matched. What the validation fixed:
+  - NLLB dropped «quoted» phrases, because the service skipped the input cleaning its training data had (Stopes: Moses punctuation, non-printing characters, NFKC); it now cleans its input and `--check` refuses a service that does not;
+  - every model call gets its own seed, after Qwen repeated one plan word for word 13 times under a single seed; no hosted model reproduces a reply from its seed under load, so replays come from the cache and the logs;
+  - the number check ("zero", "BCM") and the G3 check ("interpreted");
+  - rejected replies are kept in the log.
+
+  The judge's offer extraction shows that most misreads are nulls where the sender never stated the issue; translation causes a few percent of them (details in [infra/local/README.md](infra/local/README.md)). A fifth run (`smoke-finki-api5`, 8 runs, 5 Dec) checked these fixes end to end and found two more problems, both fixed: the judge read its numbered option list one off (it now says "option k: ..."), and the retry for an all-null reading made agents invent offers (now only logged). Its one illusory agreement was a sender's own slip on the electricity issue (share versus discount rate).
 - **Pilot** ([pilot.yaml](configs/experiments/pilot.yaml): A1, A2, B1, B2, B3, C1 x P1 and P2 x 10 repetitions x 2 negotiators = 360 runs; plus the A/A test, 40 runs). Gates, read off `python -m negmt.summary logs/pilot --aa logs/aa-test`, which prints them per negotiator:
 
   | Gate | Measure | Pass | If it fails |
@@ -399,7 +407,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 - **Access (29 Nov):** the token reads TranslateGemma and CometKiwi.
 - **Chat templates, checked 29 Nov with each checkpoint's real tokenizer files:** Qwen3.8-27B-FP8 takes a system message and, with `enable_thinking: false`, inserts an empty `<think></think>` block; Gemma 4 31B (Red Hat FP8) has its own system turn and an empty thought channel with thinking off (its default); TranslateGemma's template renders Google's instruction ("You are a professional English (en) to Russian (ru) translator ...") from the `en` / `ru` codes, and the client now drops the template's `<bos>` because vLLM adds its own; Hy-MT2-7B is `HunYuanDenseV1ForCausalLM` with no custom code.
 
-- **Hosted models (4 Dec):** FINKI's LiteLLM serves `qwen3.8-flash-next`, `gemma4-26b-a4b` and `mistral-small-3.2-24b`; its model-info endpoint is closed to our key, so the checkpoints behind the names are not known. Thinking is switched off through `chat_template_kwargs` for Qwen and Gemma; JSON schemas are enforced for all three (Gemma loops under the grammar, so it uses JSON mode); prompts of ~15,000 tokens are accepted. With a fixed seed, Qwen and Mistral repeat a reply exactly and Gemma does not. NLLB-600M with CTranslate2 int8: ~3 s per 100-word message on the laptop's CPU when idle.
+- **Hosted models (4 Dec):** FINKI's LiteLLM serves `qwen3.8-flash-next`, `gemma4-26b-a4b` and `mistral-small-3.2-24b`; its model-info endpoint is closed to our key, so the checkpoints behind the names are not known. Thinking is switched off through `chat_template_kwargs` for Qwen and Gemma; JSON schemas are enforced for all three (Gemma loops under the grammar, so it uses JSON mode); prompts of ~15,000 tokens are accepted. A request sent on its own repeats its reply under the same seed, but under concurrent load the same request and seed gave six different replies for Qwen and for Gemma (5 Dec; on 4 Dec this was tested only on single requests), so seeds do not make a run reproducible. NLLB-600M with CTranslate2 int8: ~3 s per 100-word message on the laptop's CPU when idle; it needs the input cleaning its training data had (Moses punctuation, NFKC): without it, it dropped «quoted» Russian phrases (5 Dec).
 - **Mistral Small 3.2 model card (4 Dec):** Mistral-Small-3.2-24B-Instruct-2506, 24B parameters, Apache 2.0; the card recommends temperature 0.15 and a system prompt for chat use; we translate at temperature 0 with a single user message.
 
 **Not yet verified:**

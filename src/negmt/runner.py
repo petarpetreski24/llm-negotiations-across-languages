@@ -257,9 +257,16 @@ def check_endpoints(exp: Experiment, models_cfg: Mapping[str, Any], llm_factory:
             [{"role": "user", "content": "Reply with the single word OK."}], max_tokens=8)[0])
         for model in exp.models
     ]
+    def translator_check(system: str) -> str:
+        t = translator_factory(system)
+        text = t.translate("We agree.", "en", "ru").text
+        if hasattr(t, "health") and "preprocess" not in t.health():
+            # infra/mt_service.py before 5 Dec: without NLLB's input cleaning it drops «quoted» phrases
+            raise RuntimeError("the NLLB service runs code without input cleaning: restart infra/mt_service.py")
+        return text
+
     for slot, system in sorted(exp.mt_systems.items()):
-        checks.append((f"translator {slot}={system}",
-                       lambda system=system: translator_factory(system).translate("We agree.", "en", "ru").text))
+        checks.append((f"translator {slot}={system}", lambda system=system: translator_check(system)))
     if exp.retrieval:
         name = exp.retrieval["embedder"]
         checks.append((f"embedder {name}", lambda: f"{len(make_embedder(models_cfg['embedders'][name]).embed(['test'])[0])} dims"))

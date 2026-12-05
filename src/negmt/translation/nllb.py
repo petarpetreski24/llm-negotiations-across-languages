@@ -39,7 +39,8 @@ class NLLBServiceTranslator:
                 r.raise_for_status()
                 data = r.json()
                 return TranslationResult(text=data["text"], system=self.name, ms=(time.perf_counter() - t0) * 1000,
-                                         meta={"model": data.get("model"), "sentences": data.get("sentences")})
+                                         meta={"model": data.get("model"), "sentences": data.get("sentences"),
+                                               "preprocess": data.get("preprocess")})
             except (httpx.TransportError, httpx.HTTPStatusError) as err:
                 if isinstance(err, httpx.HTTPStatusError) and err.response.status_code < 500:
                     raise

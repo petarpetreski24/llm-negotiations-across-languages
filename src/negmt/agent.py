@@ -12,11 +12,11 @@ from typing import Optional, Protocol
 from pydantic import ValidationError
 
 from negmt import langcheck
-from negmt.errors import InvalidReply
+from negmt.errors import SOFT_RETRIED, InvalidReply
 from negmt.llm.base import LLMClient
 from negmt.prompts import PromptBuilder
 from negmt.scenario import Scenario
-from negmt.schemas import AgentOutput, AgentSpec, Usage, agent_output_json_schema
+from negmt.schemas import AgentOutput, AgentSpec, RunSpec, Usage, agent_output_json_schema
 
 
 class Retriever(Protocol):
@@ -39,7 +39,8 @@ class AgentTurn:
     turn_message: str = ""
     retrieved: list[str] = field(default_factory=list)
     retry_codes: list[str] = field(default_factory=list)  # why each rejected attempt was rejected, in order
-    soft_flag: Optional[str] = None  # a soft check that the reply taken on the last attempt still failed
+    soft_flag: Optional[str] = None  # a soft check that the reply taken still fails (retried or only logged)
+    rejected_raw: list[str] = field(default_factory=list)  # the rejected replies themselves, same order
 
 
 class Agent:
@@ -89,8 +90,10 @@ class Agent:
         t0 = time.perf_counter()
         last_error = ""
         codes: list[str] = []
+        rejected: list[str] = []
         for attempt in range(self.max_retries + 1):
-            resp = self.llm.generate(self.system, messages, self.schema, seed=self.seed, temperature=self.temperature)
+            resp = self.llm.generate(self.system, messages, self.schema, seed=self.call_seed(round_no, attempt),
+                                     temperature=self.temperature)
             usage.input_tokens += resp.input_tokens
             usage.output_tokens += resp.output_tokens
             usage.usd += resp.usd
@@ -98,11 +101,13 @@ class Agent:
             try:
                 out = self.validate(resp.text)
                 soft = self.soft_problem(out, incoming)
-                if soft is not None and attempt < self.max_retries:  # on the last attempt the reply is taken as it is
+                # on the last attempt the reply is taken as it is; checks not in SOFT_RETRIED are only logged
+                if soft is not None and soft.code in SOFT_RETRIED and attempt < self.max_retries:
                     raise soft
             except InvalidReply as err:
                 last_error = str(err)
                 codes.append(err.code)
+                rejected.append(resp.text)
                 messages = messages + [
                     {"role": "assistant", "content": resp.text},
                     {"role": "user", "content": self.prompts.retry_message(self.spec, err)},
@@ -124,16 +129,33 @@ class Agent:
                 retrieved=[cid for cid, _ in retrieved],
                 retry_codes=codes,
                 soft_flag=soft.code if soft is not None else None,
+                rejected_raw=rejected,
             )
-        raise AgentFailure(f"{self.spec.role}: no valid reply after {self.max_retries + 1} attempts: {last_error}")
+        # the run's outcome keeps this text, so a failed run shows what the model actually sent (gate G1)
+        raise AgentFailure(f"{self.spec.role}: no valid reply after {self.max_retries + 1} attempts "
+                           f"({', '.join(codes)}): {last_error}; last reply: {rejected[-1][:1000]!r}")
+
+    def call_seed(self, round_no: int, attempt: int) -> Optional[int]:
+        """A sampling seed for each call, derived from the run seed, the role, the round and the attempt.
+        With the run seed on every call the sampling noise repeated from turn to turn and from a rejected
+        attempt to its retry: Qwen wrote the same plan word for word 13 times in two smoke runs, and a rebuilt
+        request gave that plan again with the run seed but not with four other seeds (smoke-finki-api4, 5 Dec).
+        The hosted models do not reproduce a reply from its seed under concurrent load anyway, so replays come
+        from the cache, whose key includes this seed."""
+        if self.seed is None:
+            return None
+        return RunSpec.seed_for(f"{self.seed}/{self.spec.role}/{round_no}/{attempt}")
 
     REPEAT_SIMILARITY = 0.9
 
     def soft_problem(self, out: AgentOutput, incoming: Optional[str]) -> Optional[InvalidReply]:
-        """Checks worth a retry but not a failed run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times
-        in a stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
+        """Checks that never fail a run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times in a
+        stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
         Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words).
-        Returns the problem instead of raising it, so the turn can log one that the last attempt still has."""
+        Only a repeated message is retried (errors.SOFT_RETRIED). An all-null reading is logged, not retried: half
+        of the all-null readings in the hosted smoke runs followed a message with no figures at all, and the retry
+        made Gemma invent options the other side had not proposed (smoke-finki-api5, 5 Dec).
+        Returns the problem instead of raising it, so the turn can log one that the reply taken still has."""
         if out.decision == "continue" and self.last_message and len(out.message.split()) >= 20:
             ratio = difflib.SequenceMatcher(None, self.last_message, out.message).ratio()
             if ratio >= self.REPEAT_SIMILARITY:

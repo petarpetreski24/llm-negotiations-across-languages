@@ -54,6 +54,14 @@ def test_prompt_has_guidelines_options_and_texts(scenario):
     assert "own errors" in user
 
 
+def test_options_are_named_like_in_the_negotiators_prompt(scenario):
+    # "0. no fund ... 3. USD 500 million" was read one off by the Gemma judge (smoke-finki-api4)
+    context = judge.scenario_context(scenario)
+    assert "  option 0: no fund / без фонда" in context
+    assert "  option 3: USD 500 million / 500 млн долларов США" in context
+    assert not any(line.lstrip()[:2] in {f"{k}." for k in range(10)} for line in context.splitlines())
+
+
 def test_label_tables_and_resume(scenario, tmp_path):
     fake = FakeJudge(reply_for)
     labels, msgs = judge.label(bt_table(), fake, "fake-judge", tmp_path, scenario, concurrency=2, progress=lambda *_: None)

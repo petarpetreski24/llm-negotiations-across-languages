@@ -5,9 +5,11 @@
   "five-year" = «пятилетний» = 5 years; "USD 500 million" = «500 млн долларов» = 500 money.
   `compare_quantities()` finds numbers a translation dropped, added or moved to another unit
   (the laptop smoke run turned "25 bcm" into «25 миллиардов долларов»); `compare_numbers()`
-  ignores units.
+  ignores units. "Zero" and «ноль» are not read as numbers: the scenario's zero options are
+  named "no ...", and "zero discount" is translated «без скидок» as often as «нулевая скидка».
 - `chrf()`: character n-gram F-score (orders 1-6, beta 2, averaged over orders as in
   sacrebleu), used to compare an English source with its back-translation.
+- `talks_about_translation()`: whether an agent's reply mentions translation (gate G3).
 - `jinja_parts()`, `latin_words()`, `mentions_translation()`, `number_words()`: checks
   for template lines and Russian drafts.
 """
@@ -36,12 +38,13 @@ def _canonical(raw: str, lang: str) -> str:
 
 # ---- numbers written as words
 
+# "one" is usually a pronoun; "zero" means "no": "zero discount" = «без скидок» (smoke-finki-api4, 5 Dec)
 _EN_WORDS = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
-    "seventeen eighteen nineteen".split()) if w != "one"}  # "one" is usually a pronoun
+    "seventeen eighteen nineteen".split()) if w not in ("zero", "one")}
 _EN_WORDS.update({w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), start=2)})
-_RU_FORMS = {  # every case form of 0, 2..10, the tens and the hundreds ("один" is skipped, like "one")
-    0: "ноль нуль нуля нулю нулём нулем", 2: "два две двух двум двумя", 3: "три трёх трех трём трем тремя",
+_RU_FORMS = {  # every case form of 2..10, the tens and the hundreds («один» and «ноль» are skipped, like "one", "zero")
+    2: "два две двух двум двумя", 3: "три трёх трех трём трем тремя",
     4: "четыре четырёх четырех четырём четырем четырьмя", 5: "пять пяти пятью", 6: "шесть шести шестью",
     7: "семь семи", 8: "восемь восьми восемью восьмью", 9: "девять девяти девятью", 10: "десять десяти десятью",
     20: "двадцать двадцати двадцатью", 30: "тридцать тридцати тридцатью", 40: "сорок сорока",
@@ -113,7 +116,8 @@ _UNIT_AFTER = {
         r"|(?P<percent>%|percent\b|per\s*cent\b)|(?P<years>years?\b|yrs?\b))", re.I),
     "ru": re.compile(
         r"\s*-?\s*(?:(?:млрд|млн|тыс)\.?\s*|(?:миллиард|миллион|тысяч)\w*\s+)?"
-        r"(?:(?P<volume>км³|км3\b|м³|м3\b|кубическ|кубометр|куб\.?\s*к?м)|(?P<money>доллар|usd\b)"
+        # "bcm": NLLB often keeps the English abbreviation in Russian («Гарантия 35 BCM», smoke-finki-api4)
+        r"(?:(?P<volume>км³|км3\b|м³|м3\b|кубическ|кубометр|куб\.?\s*к?м|bcm\b)|(?P<money>доллар|usd\b)"
         r"|(?P<percent>%|процент)|(?P<years>лет\b|год|летн))", re.I),
 }
 _UNIT_BEFORE = re.compile(r"(?:\$|\bus\$|\busd)\s*$", re.I)  # $500 million, USD 250 million
@@ -221,6 +225,29 @@ _TRANSLATION = {
 def mentions_translation(text: str, lang: str) -> bool:
     """Agents must never be told that messages are translated."""
     return bool(_TRANSLATION[lang].search(text))
+
+
+# Replies that talk about translation (gate G3). Narrower than the materials check above, which flags any
+# "interpret": the agents write "would be interpreted by our people as..." (smoke-finki-api4: both replies matched by the
+# old pattern). Also left out: the figurative "translates into". Russian «перевод/перевести» also means transfer,
+# move or convert («перевести диалог к вопросам...», «перевести наше предложение в цифры», smoke-finki-api3/4),
+# so in Russian only phrases that can only mean translation count.
+_TALKS_ABOUT_TRANSLATION = re.compile(
+    r"\b(?:mis)?translat(?:ions?|ors?)\b"
+    r"|\b(?:mis)?translat(?:e|es|ed|ing)\b(?!\s+(?:in)?to\b)"
+    r"|\binterpreters?\b"
+    r"|\bпереводчи|\bтолмач"
+    r"|\b(?:ошибк|неточн|неправильн|некорректн|неверн|машинн|автоматическ)\w*\s+перев"
+    r"|\bперевод\w*\s+(?:(?:ваш|наш|эт)\w*\s+)?(?:сообщени|текст|писем|письм|реплик|слов)"
+    r"|\bперев\w+\s+на\s+(?:русск|английск|англ|ваш\s+язык|наш\s+язык)"
+    r"|\b(?:в|при)\s+переводе\b(?!\s+на\s+(?:деньг|цифр))",
+    re.I,
+)
+
+
+def talks_about_translation(text: str) -> bool:
+    """Whether an agent's reply mentions translation, translators or interpreters, in English or Russian."""
+    return bool(_TALKS_ABOUT_TRANSLATION.search(text))
 
 
 _NUMBER_WORDS = re.compile(

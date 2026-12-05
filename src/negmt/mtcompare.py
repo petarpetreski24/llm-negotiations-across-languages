@@ -1,7 +1,7 @@
 """Pilot gate G8: compare translation systems on real pilot messages, both directions.
 
-    python -m negmt.mtcompare logs/pilot --systems hy-mt2-7b translategemma-27b nllb-200-3.3b --out analysis/out/g8
-        [--n 200] [--cometkiwi] [--concurrency 16]
+    python -m negmt.mtcompare logs/pilot --systems mistral-small-mt nllb-200-600m --out analysis/out/g8
+        [--n 200] [--cometkiwi] [--concurrency 8]
 
 Samples N messages that agents wrote in the same-language cells (half English from A1, half
 Russian from A2; deterministic), translates each with every system, and reports per system and
@@ -123,11 +123,11 @@ def verdict(summary: pd.DataFrame, incumbent: str, challenger: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m negmt.mtcompare", description=__doc__.splitlines()[0])
     p.add_argument("logs")
-    p.add_argument("--systems", nargs="+", default=["hy-mt2-7b", "translategemma-27b"],
+    p.add_argument("--systems", nargs="+", default=["mistral-small-mt", "nllb-200-600m"],
                    help="incumbent MT2 first, then the challengers")
     p.add_argument("--out", required=True)
     p.add_argument("--n", type=int, default=200)
-    p.add_argument("--concurrency", type=int, default=16)
+    p.add_argument("--concurrency", type=int, default=8)  # the FINKI key allows 10 parallel requests
     p.add_argument("--cometkiwi", action="store_true")
     p.add_argument("--models", default=str(ROOT / "configs" / "models.yaml"))
     a = p.parse_args(argv)

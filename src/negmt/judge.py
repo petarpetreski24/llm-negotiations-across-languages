@@ -1,9 +1,9 @@
 """LLM judge for translation errors, offer extraction, the reviewer's sample and agreement (PLAN.md §10).
 
-    python -m negmt.judge label   BT.csv --model gemma-4-31b --out DIR [--ids SAMPLE.csv] [--limit N]
+    python -m negmt.judge label   BT.csv --model gemma4-26b-a4b --out DIR [--ids SAMPLE.csv] [--limit N]
         error spans (semantic / pragmatic / cultural, type, severity, offer relevance) and tone ratings
         for every back-translated message (output of negmt.backtranslate); resumable
-    python -m negmt.judge offers  LOG_DIR [LOG_DIR ...] --model gemma-4-31b --out DIR [--limit N]
+    python -m negmt.judge offers  LOG_DIR [LOG_DIR ...] --model gemma4-26b-a4b --out DIR [--limit N]
         the offer each message states in words, from the sender's text and from the delivered translation;
         separates the sender's own inconsistency from what translation changed
     python -m negmt.judge sample  DIR/messages_judged.csv --n 150 --out sheet.xlsx
@@ -111,11 +111,15 @@ def format_note(schema: dict) -> str:
 
 
 def scenario_context(scenario: Scenario) -> str:
+    """The issues and their options, written "option 3: ..." as in the negotiators' own prompt. A list numbered
+    "0. ... 3. USD 500 million" was read one off by the Gemma judge: it gave option 2 for a plain "USD 500 million"
+    in 2 of 3 repeats, and 10 of the 11 compensation offers it extracted from smoke-finki-api4 that differed from
+    the sender's own were exactly one option lower (5 Dec)."""
     lines = []
     for issue in scenario.issues:
         lines.append(f"- {issue.label['en']} / {issue.label['ru']} (key \"{issue.id}\"):")
         for k, opt in enumerate(issue.options):
-            lines.append(f"  {k}. {opt['en']} / {opt['ru']}")
+            lines.append(f"  option {k}: {opt['en']} / {opt['ru']}")
     return "\n".join(lines)
 
 
@@ -419,18 +423,18 @@ def main(argv: list[str] | None = None) -> int:
     models_default = str(ROOT / "configs" / "models.yaml")
     q = sub.add_parser("label")
     q.add_argument("bt")
-    q.add_argument("--model", default="gemma-4-31b")
+    q.add_argument("--model", default="gemma4-26b-a4b")
     q.add_argument("--out", required=True)
     q.add_argument("--ids", help="CSV with run_id, turn: judge only these messages (e.g. the reviewer's sample)")
     q.add_argument("--limit", type=int)
-    q.add_argument("--concurrency", type=int, default=32)
+    q.add_argument("--concurrency", type=int, default=8)  # FINKI key: 10 parallel
     q.add_argument("--models", default=models_default)
     q = sub.add_parser("offers")
     q.add_argument("logs", nargs="+")
-    q.add_argument("--model", default="gemma-4-31b")
+    q.add_argument("--model", default="gemma4-26b-a4b")
     q.add_argument("--out", required=True)
     q.add_argument("--limit", type=int)
-    q.add_argument("--concurrency", type=int, default=32)
+    q.add_argument("--concurrency", type=int, default=8)  # FINKI key: 10 parallel
     q.add_argument("--models", default=models_default)
     q = sub.add_parser("sample")
     q.add_argument("judged")

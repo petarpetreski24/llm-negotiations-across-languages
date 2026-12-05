@@ -10,7 +10,7 @@ FINKI gave us hosted models instead of GPUs (4 Dec): `qwen3.8-flash-next`, `gemm
 
 | What | Who | By |
 |---|---|---|
-| **Start the pilot** (`configs/experiments/pilot.yaml`, then `aa-test.yaml`; ~6 h together): configs, `--check` and gate report ready (4 Dec) | **you say go** | when you decide |
+| **Start the pilot** (`configs/experiments/pilot.yaml`, then `aa-test.yaml`; ~6 h together): configs, `--check` and gate report ready (4 Dec); the fourth smoke run validated and its findings fixed (5 Dec, [infra/local/README.md](infra/local/README.md)); `--check` now fails if the NLLB service runs code from before 5 Dec | **you say go** | when you decide |
 | Ask FINKI which checkpoints, quantization, vLLM version and context length are behind the three names (the paper needs them), whether the key is shared, and to raise the key's limit (100k tokens/min now; ~300k would cut the main grid from ~1 day to ~8 h) or for a second key | **you**, with the supervisor | before the main runs |
 | Back up `logs/` and `cache/` after every session (they are not in git) | **you** | ongoing |
 | Native check of the two new Russian retry sentences in `configs/prompts/errors.yaml` (`repeated_message`, `nothing_understood`) | reviewer | before the pilot if possible |
@@ -20,7 +20,7 @@ FINKI gave us hosted models instead of GPUs (4 Dec): `qwen3.8-flash-next`, `gemm
 | Paste the abstract submitted to MIPRO on 24 Nov, to reconcile with the draft (200 words max) | **you** | before writing results |
 | Ask the OSC lab for its required acknowledgement sentence | **you** | before submission |
 | Russian reviewer labels 150 translated messages for the judge check (9–14 Dec) | **you** | after the main runs |
-| ~~Pilot and main-grid configs for the hosted models; per-model gate report~~ done 4 Dec; next: run the pilot, read the gates, freeze, main runs | me | after your go |
+| ~~Pilot and main-grid configs for the hosted models; per-model gate report~~ done 4 Dec; ~~validation of the fourth smoke run~~ done 5 Dec; next: run the pilot, read the gates, freeze, main runs | me | after your go |
 | ~~Paper skeleton~~ done 29 Nov (`paper/`); next: fill in results after the runs | me | from the main runs |
 
 ## 0. Planning (done 25 Nov)

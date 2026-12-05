@@ -13,7 +13,6 @@ get the current check. The real analysis lives in analysis/; this is for checkin
 from __future__ import annotations
 
 import json
-import re
 import statistics as st
 import sys
 from collections import Counter, defaultdict
@@ -24,10 +23,9 @@ from negmt import langcheck
 from negmt.errors import SOFT
 from negmt.logio import read_run
 from negmt.scenario import Scenario
-from negmt.textcheck import compare_quantities
+from negmt.textcheck import compare_quantities, talks_about_translation
 
 ROOT = Path(__file__).resolve().parents[2]
-_AWARE = re.compile(r"translat|interpret|перев[оеёа]д|переводч", re.I)
 
 MAIN_RUNS = 1920  # main grid, both negotiators (PLAN.md §7)
 TOKENS_PER_MINUTE = 100_000  # the FINKI key's limit, prompt plus output, all models together (infra/local/README.md)
@@ -63,7 +61,7 @@ def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
             c[f"left:{turn.soft_flag}"] += 1
         c["right_language"] += langcheck.matches(turn.output.message, turn.dialog_lang)
         c["plan_in_instruction_language"] += langcheck.matches(turn.output.plan, turn.instr_lang)
-        c["mentions_translation"] += bool(_AWARE.search(turn.output.message + " " + turn.output.plan))
+        c["mentions_translation"] += talks_about_translation(turn.output.message + " " + turn.output.plan)
         tokens_in[turn.instr_lang].append(turn.usage.input_tokens)
         tokens_out[turn.instr_lang].append(turn.usage.output_tokens)
         seconds += turn.ms / 1000

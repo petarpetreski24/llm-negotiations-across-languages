@@ -1,6 +1,6 @@
 """Quick look at a folder of run logs: one line per negotiation, the totals, and the pilot gates per negotiator.
 
-    python -m negmt.summary logs/pilot [--aa logs/aa-test] [--json]
+    python -m negmt.summary logs/pilot [--aa logs/aa-test] [--config-root DIR] [--json]
 
 Per run: outcome, utilities, retries, misread offers, languages, number/unit flags.
 Totals, overall and per negotiator: reply validity, retry reasons, language compliance, outcome rates,
@@ -11,6 +11,8 @@ Number/unit changes are sorted by kind (textcheck.classify_changes); "unit_added
 Gates (PLAN.md §14) G1-G7 per negotiator, G9 for the whole grid; G7 needs the A/A folder (--aa).
 G8 (the MT2 check) is negmt.mtcompare. Number/unit flags are recomputed from the logged texts, so old logs
 get the current check. The real analysis lives in analysis/; this is for checking that a run went as expected.
+Each run is valued with the walk-away values its log header records (since 5 Dec); for older logs the scenario's
+role values apply: --config-root names the copy of configs/ such a run was made with (as for the runner).
 """
 
 from __future__ import annotations
@@ -98,6 +100,7 @@ def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
             missed = scenario.utility(ender, last_offer[other]) > scenario.roles[ender].batna
     return {
         "run": spec["run_id"], "model": next(iter(spec["agents"].values()))["model"], "cell": spec["cell"],
+        "walkaway": "/".join(sorted({f"{r.batna:g}" for r in scenario.roles.values()})),
         "cell_base": spec["cell"].split("-")[0], "pairing": spec["persona_pairing"],
         "status": out.status, "turns": out.turns, "utility": out.utility,
         "retries": c["retries"], "misread": sum(issue_wrong.values()), "read": sum(issue_seen.values()),
@@ -251,8 +254,10 @@ def gates(full: list[dict], scenario: Scenario, aa_full: Optional[list[dict]] = 
         if n:
             per = {p: _deals(r for r in a1 if r["pairing"] == p) for p in sorted({r["pairing"] for r in a1})}
             ok = 0.40 <= k / n <= 0.80 and all(0.15 <= kk / nn <= 0.95 for kk, nn in per.values())
+            values = ", ".join(sorted({r["walkaway"] for r in a1}))
             g.append(_gate("G4 calibration", f"A1 {k}/{n} = {k / n:.0%}; " + ", ".join(
-                f"{p} {kk}/{nn}" for p, (kk, nn) in per.items()), ok, "40-80% pooled; 15-95% per pairing"))
+                f"{p} {kk}/{nn}" for p, (kk, nn) in per.items()) + f" (walk-away {values})", ok,
+                "40-80% pooled; 15-95% per pairing"))
             ended = [r for r in a1 if r["missed_deal"] is not None]
             missed = sum(r["missed_deal"] for r in ended)
             g.append(_gate("G5 rationality", f"{missed}/{len(ended)} A1 no-deal endings left a better offer than "
@@ -313,21 +318,25 @@ def _mark(passed: Optional[bool]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    aa = None
-    if "--aa" in argv:
-        i = argv.index("--aa")
-        if i + 1 >= len(argv):
-            print(__doc__)
-            return 2
-        aa = argv[i + 1]
-        del argv[i:i + 2]
+    opts: dict[str, Optional[str]] = {"--aa": None, "--config-root": None}
+    for flag in opts:
+        if flag in argv:
+            i = argv.index(flag)
+            if i + 1 >= len(argv):
+                print(__doc__)
+                return 2
+            opts[flag] = argv[i + 1]
+            del argv[i:i + 2]
+    aa = opts["--aa"]
+    scenario = (Scenario.from_yaml(Path(opts["--config-root"]) / "scenario" / "ostra.yaml")
+                if opts["--config-root"] else None)
     args = [a for a in argv if not a.startswith("--")]
     if len(args) != 1:
         print(__doc__)
         return 2
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    res = report(args[0], aa)
+    res = report(args[0], aa, scenario)
     if "--json" in argv:
         print(json.dumps(res, ensure_ascii=False, indent=1))
         return 0

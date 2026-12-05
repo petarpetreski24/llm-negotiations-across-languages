@@ -431,6 +431,7 @@ class Supervisor:
             self.files.stop.unlink(missing_ok=True)
             keep_awake(True)
             self.note(f"supervisor started (pid {os.getpid()}) for {self.config}: {self.count()}/{self.planned} logged")
+            self.status("starting", "checking the services")  # not the last state of a supervisor that was killed
             return self._loop()
         except KeyboardInterrupt:  # Ctrl+C in a supervisor started by hand: a stop like --stop
             self.note("stopped with Ctrl+C")

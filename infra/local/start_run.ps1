@@ -36,15 +36,22 @@ if ($Remove) {
     return
 }
 
+$started = $false
 if ($ResumeAtLogon) {
-    $action = New-ScheduledTaskAction -Execute $pythonw -Argument "-m negmt.supervise $config" -WorkingDirectory $root
-    $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority 5
-    Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-    Start-ScheduledTask -TaskName $task
-    Write-Host "Registered the logon task $task and started it."
-} else {
+    try {
+        $action = New-ScheduledTaskAction -Execute $pythonw -Argument "-m negmt.supervise $config" -WorkingDirectory $root
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Priority 5
+        Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+        Start-ScheduledTask -TaskName $task
+        Write-Host "Registered the logon task $task and started it."
+        $started = $true
+    } catch {  # e.g. a policy that forbids tasks: run anyway, only without the restart at logon
+        Write-Warning "Could not set up the logon task ($($_.Exception.Message)). Starting without it: after a reboot, run this script again."
+    }
+}
+if (-not $started) {
     Start-Process -FilePath $pythonw -ArgumentList @("-m", "negmt.supervise", $config) -WorkingDirectory $root
     Write-Host "Started the supervisor for $Experiment."
 }

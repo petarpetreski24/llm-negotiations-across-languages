@@ -90,6 +90,15 @@ def test_reruns_the_runner_until_every_run_is_logged(tmp_path):
     assert "fake runner call 3" in console  # the runner's own output goes to the same file
 
 
+def test_a_restart_does_not_show_the_last_state_of_a_killed_supervisor(tmp_path):
+    """Found in the rehearsal: --status read the dead supervisor's "running" until the new one started a pass."""
+    seen = []
+    sup = make(tmp_path, services=lambda: seen.append(state(sup)) or [])
+    sup.files.status.parent.mkdir(parents=True, exist_ok=True)
+    sup.files.status.write_text(json.dumps({"state": "running", "pid": 1}), encoding="utf-8")  # left by a killed one
+    assert sup.run() == 0 and seen[0] == "starting" and state(sup) == "done"
+
+
 def test_waits_while_a_service_is_down(tmp_path):
     answers = [["model fake: ConnectError: refused"], ["model fake: ConnectError: refused"]]
     sup = make(tmp_path, services=lambda: answers.pop(0) if answers else [])

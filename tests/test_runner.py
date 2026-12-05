@@ -95,7 +95,7 @@ def test_cache_serves_repeat_calls(tmp_path):
         cached.generate("s", [{"role": "user", "content": "u"}], {}, seed=2)
 
 
-@pytest.mark.parametrize("name", ["pilot.yaml", "aa-test.yaml", "calib-a1-45.yaml", "calib-a1-50.yaml"])
+@pytest.mark.parametrize("name", sorted(p.name for p in (ROOT / "configs" / "experiments").glob("*.yaml")))
 def test_shipped_experiment_configs_dry_run(name, capsys):
     assert main([str(ROOT / "configs" / "experiments" / name), "--dry-run"]) == 0
     assert "runs planned" in capsys.readouterr().out
@@ -304,3 +304,8 @@ def test_walk_away_values_follow_the_negotiator_model(scenario, cells, tmp_path)
         assert ("accept_below_walkaway" in asked_again) == (model == "m2")  # the agent's check uses the run's value
         seen.add(model)
     assert seen == {"m1", "m2"}
+    from negmt.summary import summarize
+
+    rows, totals = summarize(e.log_dir, per_model)  # each run valued with the walk-away values in its own header
+    assert len(rows) == 2 and totals["outcomes"] == {"deal": 2}
+    assert totals["retry_reasons"].get("accept_below_walkaway", 0) >= 1

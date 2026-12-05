@@ -73,6 +73,14 @@ class Scenario:
                  for rid, r in self.roles.items()}
         return Scenario(self.id, roles, self.issues)
 
+    def for_run(self, header: Mapping) -> "Scenario":
+        """The scenario a logged run was negotiated with, from its header (the log's first line). Since 5 Dec the
+        header records the run's walk-away values (meta.batna); older logs predate per-model values, so the roles'
+        own values apply, not batna_by_model (which would revalue, say, the pilot's runs at a later value)."""
+        batna = (header.get("meta") or {}).get("batna")
+        roles = {rid: replace(r, batna=float(batna[rid])) if batna else r for rid, r in self.roles.items()}
+        return Scenario(self.id, roles, self.issues)
+
     # ---------- loading and validation ----------
 
     @classmethod

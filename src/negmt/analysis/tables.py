@@ -98,7 +98,7 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         langs = {r: agents[r]["instr_lang"] for r in roles}
         ru_home = next((r for r in roles if langs[r] == "ru" and langs[other_of[r]] == "en"), None)
         model = agents[roles[0]]["model"]
-        run_sc = scenario.for_models({r: agents[r]["model"] for r in roles})  # this run's walk-away values
+        run_sc = scenario.for_run(spec)  # the walk-away values this run was negotiated with
         key = {"run_id": spec["run_id"], "experiment": spec["experiment"], "model": model, "cell": cell,
                "cell_base": base, "swap": cell.endswith("-swap"), "pairing": spec["persona_pairing"]}
 

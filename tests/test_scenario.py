@@ -125,3 +125,13 @@ def test_walk_away_values_can_differ_by_negotiator_model(sc, tmp_path):
     (tmp_path / "s.yaml").write_text(text, encoding="utf-8")
     loaded = Scenario.from_yaml(tmp_path / "s.yaml")
     assert loaded.batna_by_model and all(0 <= v <= 100 for v in loaded.batna_by_model.values())
+
+
+def test_a_logged_run_is_valued_with_its_own_walk_away_values(sc):
+    # the pilot's logs (45 for everyone) must not be revalued once batna_by_model gives a model another value
+    per_model = Scenario(sc.id, sc.roles, sc.issues, {"gemma": 50})
+    old = {"agents": {"aldoria": {"model": "gemma"}, "veskaria": {"model": "gemma"}}, "meta": {"git": "x"}}
+    assert {r.batna for r in per_model.for_run(old).roles.values()} == {sc.roles["aldoria"].batna}
+    new = {**old, "meta": {"git": "y", "batna": {"aldoria": 55, "veskaria": 55}}}
+    assert {r.batna for r in per_model.for_run(new).roles.values()} == {55.0}  # what the run recorded
+    assert per_model.for_run({"agents": old["agents"]}).roles["veskaria"].batna == sc.roles["veskaria"].batna

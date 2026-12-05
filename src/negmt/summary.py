@@ -50,7 +50,7 @@ def first_try_valid(turn) -> bool:
 
 def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
     spec, turns, out = read_run(path)
-    scenario = scenario.for_models({r: a["model"] for r, a in spec["agents"].items()})  # this run's walk-away values
+    scenario = scenario.for_run(spec)  # the walk-away values this run was negotiated with
     c: Counter = Counter()
     issue_wrong, issue_seen = Counter(), Counter()
     tokens_in: dict[str, list[int]] = defaultdict(list)

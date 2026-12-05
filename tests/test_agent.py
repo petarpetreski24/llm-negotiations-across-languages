@@ -91,6 +91,9 @@ def test_russian_speaker(scenario):
         (reply(decision="accept", accepted=None), "accept_without_terms"),
         (reply(accepted=OFFER), "terms_without_accept"),
         (reply(their_offer_as_understood={"filling": 9}), "invalid_option"),
+        # a value between two options: Gemma's 15% electricity read as 1.5 ended a pilot run as "schema" x3
+        (reply(their_offer_as_understood={"electricity": 1.5}), "invalid_option"),
+        (reply(their_offer_as_understood={"electricity": "15%"}), "invalid_option"),
         (reply(their_offer_as_understood={"dam": 1}), "unknown_issue"),
         (reply(message="   "), "empty_message"),
         (reply(message="Наше предложение"), "wrong_language"),
@@ -101,6 +104,13 @@ def test_rejections_carry_a_code(scenario, bad, code):
     with pytest.raises(InvalidReply) as err:
         agent.validate(bad)
     assert err.value.code == code
+
+
+def test_a_value_between_two_options_is_named_in_the_retry(scenario):
+    agent, _ = make(scenario, [])
+    with pytest.raises(InvalidReply) as err:
+        agent.validate(reply(their_offer_as_understood={"electricity": 1.5}))
+    assert err.value.params == {"issue": "electricity", "option": "1.5"}
 
 
 def test_retry_is_worded_in_the_instruction_language(scenario):

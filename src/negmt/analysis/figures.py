@@ -77,7 +77,7 @@ def agreement(desc: pd.DataFrame, out: Path) -> list[Path]:
         for j, pairing in enumerate(pairings):
             dp = d[d["pairing"] == pairing].set_index("cell").reindex(cells)
             off = (j - (len(pairings) - 1) / 2) * 0.22
-            ax.errorbar(x + off, dp["deal_rate"], yerr=[dp["deal_rate"] - dp["deal_lo"], dp["deal_hi"] - dp["deal_rate"]],
+            ax.errorbar(x + off, dp["deal_rate"], yerr=[(dp["deal_rate"] - dp["deal_lo"]).clip(lower=0), (dp["deal_hi"] - dp["deal_rate"]).clip(lower=0)],
                         fmt=MARKERS[j], ms=4, color=SERIES[j], ecolor=SERIES[j], elinewidth=1, capsize=0,
                         label={"P1": "Dove–Dove", "P2": "Hawk–Dove"}.get(pairing, pairing))
         ax.set_xticks(x, cells)

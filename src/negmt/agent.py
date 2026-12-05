@@ -187,6 +187,13 @@ class Agent:
                 # type" did not help: Gemma (JSON mode, no server-side schema) left the fund null 3 times in a row
                 # when its message only offered to "discuss" a fund (smoke-finki-api6, 5 Dec).
                 raise InvalidReply("invalid_offer", field=str(loc[0])) from err
+            if len(loc) > 1 and loc[0] == "their_offer_as_understood":
+                # A value between two options (2.5) or a word: name it as an option that does not exist. "The field
+                # their_offer_as_understood.electricity has the wrong type" was repeated 3 times by Gemma (JSON mode)
+                # and ended a pilot run (pilot/gemma4-26b-a4b/B3/P2/003, 5 Dec).
+                bad = err.errors()[0].get("input")
+                raise InvalidReply("invalid_option", issue=str(loc[1]),
+                                   option=json.dumps(bad, ensure_ascii=False)) from err
             raise InvalidReply("schema", field=".".join(str(x) for x in loc) or "reply") from err
 
         self._check_deal(out.my_offer, "my_offer")

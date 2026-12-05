@@ -77,3 +77,11 @@ issues:
       - {en: "affirms the principle of equitable and reasonable utilization", ru: "подтверждает принцип справедливого и разумного использования"}
       - {en: "no reference to the treaty", ru: "без упоминания договора"}
     points: {aldoria: [0, 4, 8, 15, 12], veskaria: [15, 11, 7, 0, 3]}
+
+# Walk-away values per negotiator model (gate G4, calibrated on 5 Dec; docs/pilot-report.md §5). With the rules added
+# after the pilot and the value check, Qwen agreed in 11 of 20 A1 runs at 45. Gemma bargains to just above any
+# walk-away value: it agreed in 18 of 20 at 50 and 14 of 20 at 55. A run gives both roles its negotiator's value
+# (Scenario.for_models) and records it in its log header; the roles' 45 above is the default for any other model.
+batna_by_model:
+  gemma4-26b-a4b: 55
+  qwen3.8-flash-next: 45

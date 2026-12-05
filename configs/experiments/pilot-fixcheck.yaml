@@ -2,6 +2,8 @@
 # illusory agreements (mostly Qwen, B1 above all), Gemma's Russian openings without figures (A2, B cells), deals below
 # a walk-away value, and the translated cells (B2 NLLB, B3 Mistral). Compare with the pilot's same cells (old prompts,
 # 10 repetitions): off-menu offers, null readings, illusory agreements, deals below a walk-away value, missed deals.
+# Runs with everything fixed after the pilot: the prompt rules (cd33f4b), the value check on accept and walk-away
+# (a6b2ce9) and the per-model walk-away values chosen by the second calibration (batna_by_model in ostra.yaml).
 # PROPOSED line-up, NOT CONFIRMED. 3 repetitions: A2 12 + B1, B2, B3 24 each (with the swaps) = 84 runs.
 id: pilot-fixcheck
 model: [qwen3.8-flash-next, gemma4-26b-a4b]

@@ -186,7 +186,7 @@ A2, B1 and B2 (where the rehearsal's problems came up), both pairings, both nego
 
 ## Running the pilot
 
-Start the NLLB service (above), keep the laptop plugged in and awake, then check the endpoints and run the pilot and the A/A test one after the other. `infra/local/run_experiments.sh` (Git Bash) does both, with up to three passes each, so runs that crashed are redone; it writes the console to `logs/<experiment>-console.log`, and `infra/local/watch_console.sh` turns those logs into a short event stream (crashes, failed runs, progress every 30 runs). By hand:
+Start the NLLB service (above), keep the laptop plugged in and awake, then check the endpoints and run the pilot and the A/A test one after the other. `infra/local/run_experiments.sh` (Git Bash) does both, with up to three passes each, so runs that crashed are redone; it writes the console to `logs/<experiment>-console.log`, and `infra/local/watch_console.sh` turns those logs into a short event stream (crashes, failed runs, progress every 30 runs). The watcher ends when every experiment it watches has ended, or when the process that started it is gone; before 5 Dec a watcher whose monitor had timed out kept running. To stop a run, stop the Python runner itself or press Ctrl+C in its window: on Windows, killing a parent shell from another process can leave the runner running. By hand:
 
 ```powershell
 .venv\Scripts\python.exe -m negmt.runner configs\experiments\pilot.yaml --check
@@ -221,6 +221,24 @@ What the pre-pilot check on 4 Dec found and fixed:
 - An LLM translation cut off by the token cap would have been delivered silently: it is now flagged (the cap for Mistral is 2,048 tokens, ~5x the longest message), and an empty translation fails the run so it is redone.
 - The cache key did not include sampling or JSON-mode settings: it does now.
 - Misreads: 86% of them are nulls ("not made clear in the latest message", which the prompt allows); about 1% of all readings are wrong values. The summary shows both.
+
+### The pilot (5 Dec): results and fixes
+
+360 runs and the A/A test (40) finished with no crashed run and one run ending in an error. The findings, the gates and every fix are in [docs/pilot-report.md](../../docs/pilot-report.md). For running:
+- **Keep long runs outside the assistant's session.** The session that started the pilot ended at 04:07, and the NLLB service and the driver it had started stopped with it (62 of 360 runs done; resumed at 09:55, the logged runs skipped). For the main runs (about 25 hours), start both from your own PowerShell window, each in its own terminal, so nothing ties them to a chat session:
+
+```powershell
+.venv\Scripts\python.exe infra\mt_service.py --model models\nllb-200-distilled-600M --ct2 models\nllb-200-distilled-600M-ct2-int8 --port 8003
+```
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" infra/local/run_experiments.sh main
+```
+
+- `NEGMT_CONFIG_ROOT=<copy of configs>` runs an experiment with another copy of `configs/` (used for the walk-away calibration, gate G4).
+- The summary now reports the wrong-option and null readings separately, sorts number/unit changes by kind, measures speed over active time (pauses of 30 minutes or more left out), and checks the A/A test with the interval of the difference.
+- **Value check (after the A1 calibration):** an acceptance of terms worth no more than the walk-away value, or a walk-away from a proposal that, as the agent read it, is worth more, is asked again with the sum worked out from the agent's own table. The summary lists these as `accept_below_walkaway` and `walkaway_from_better` under the retry reasons, and decisions the agent kept under the problems left.
+- **Walk-away values per negotiator model:** `batna_by_model` in `configs/scenario/ostra.yaml` (both roles get the model's value). Every run's log header records the values it was negotiated with (`meta.batna`), and the summary and the analysis use those. For logs made before that with a copy of `configs/`, pass the copy to the summary as well: `python -m negmt.summary logs/calib-a1-50 --config-root <copy>`.
 
 ## Switching to stronger models later
 

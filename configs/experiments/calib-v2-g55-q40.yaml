@@ -1,0 +1,17 @@
+# Gate G4, second calibration (5 Dec), with the value check on accept and walk-away (commit a6b2ce9). The first,
+# calib-a1-45 (post-pilot prompts, no value check), gave Gemma 19/20 (above 80%) and Qwen 6/20 (below 40%), so the
+# walk-away values are set per negotiator model: Gemma 55, Qwen 40, run with a copy of configs/ whose scenario gives
+# batna_by_model (NEGMT_CONFIG_ROOT) until the values are chosen and committed.
+# PROPOSED line-up, NOT CONFIRMED. 10 repetitions x 2 pairings x 2 negotiators = 40 runs.
+id: calib-v2-g55-q40
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 10
+cells: [A1]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/calib-v2-g55-q40
+cache_dir: cache

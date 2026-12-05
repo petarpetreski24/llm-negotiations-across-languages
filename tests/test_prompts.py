@@ -31,9 +31,11 @@ def test_english_system_prompt(builder, scenario, role, persona, dialog):
     for issue in scenario.issues:
         assert issue.label["en"] in text
         for k, opt in enumerate(issue.options):
-            assert f"option {k}: {opt['en']} — {issue.points[role][k]} points" in text
+            p = issue.points[role][k]
+            # one option per line: the table once rendered as one line ("... — 25 points5. Monitoring ...")
+            assert f"\n   - option {k}: {opt['en']} — {p} points\n" in text
     # the other side's score table must not leak
-    leaked = [f"option {k}: {o['en']} — {issue.points[other][k]} points"
+    leaked = [f"option {k}: {o['en']} — {issue.points[other][k]} point"
               for issue in scenario.issues for k, o in enumerate(issue.options)
               if issue.points[other][k] != issue.points[role][k]]
     assert not any(line in text for line in leaked)
@@ -103,6 +105,10 @@ def test_english_and_russian_prompts_match(builder, scenario, role, persona):
     for prefix in ("# ", "- ", "   - "):
         assert sum(line.startswith(prefix) for line in texts["en"].split("\n")) == \
                sum(line.startswith(prefix) for line in texts["ru"].split("\n")), prefix
+    for text in texts.values():  # the score table: one line per issue, then one per option
+        lines = text.split("\n")
+        assert sum(line.startswith("   - ") for line in lines) == 30
+        assert sum(line[:3] in {f"{i}. " for i in range(1, 7)} for line in lines) == 6
 
 
 def test_english_prompt_names_issue_keys_and_reads_correctly(builder, scenario):
@@ -142,7 +148,8 @@ def test_retry_message_uses_the_instruction_language(builder, lang, expected):
 
 def test_every_error_code_is_worded_in_both_languages(builder):
     params = {"schema": {"field": "my_offer"}, "invalid_offer": {"field": "accepted_terms"},
-              "invalid_option": {"issue": "filling", "option": 7}, "wrong_language": {"expected": "en", "detected": "ru"}}
+              "invalid_option": {"issue": "filling", "option": 7}, "wrong_language": {"expected": "en", "detected": "ru"},
+              "plan_language": {"expected": "ru", "detected": "en"}}
     for lang in ("en", "ru"):
         assert set(builder.errors[lang]) == set(CODES)
         for code in CODES:

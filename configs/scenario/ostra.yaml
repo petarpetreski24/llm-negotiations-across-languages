@@ -49,11 +49,13 @@ issues:
   - id: electricity
     label: {en: "Share of the dam's electricity sold to Veskaria at a discount", ru: "Доля электроэнергии плотины, продаваемая Вескарии по льготной цене"}
     options:
-      - {en: "0%", ru: "0%"}
-      - {en: "10%", ru: "10%"}
-      - {en: "20%", ru: "20%"}
-      - {en: "30%", ru: "30%"}
-      - {en: "40%", ru: "40%"}
+      # Spelled out on 5 Dec: with bare "10%" ... "40%", agents added a discount rate of their own and one coded
+      # "20% of output at a 10% discount" as option 1 (an illusory deal in smoke-finki-api5).
+      - {en: "no discounted electricity", ru: "без льготной электроэнергии"}
+      - {en: "10% of the dam's output", ru: "10% выработки плотины"}
+      - {en: "20% of the dam's output", ru: "20% выработки плотины"}
+      - {en: "30% of the dam's output", ru: "30% выработки плотины"}
+      - {en: "40% of the dam's output", ru: "40% выработки плотины"}
     points: {aldoria: [5, 4, 3, 1, 0], veskaria: [0, 6, 12, 19, 25]}
 
   - id: monitoring

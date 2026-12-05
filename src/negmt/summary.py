@@ -60,7 +60,7 @@ def _run_row(path: Path, scenario: Scenario) -> dict[str, Any]:
         if turn.soft_flag:
             c[f"left:{turn.soft_flag}"] += 1
         c["right_language"] += langcheck.matches(turn.output.message, turn.dialog_lang)
-        c["plan_in_instruction_language"] += langcheck.matches(turn.output.plan, turn.instr_lang)
+        c["plan_in_instruction_language"] += langcheck.plan_matches(turn.output.plan, turn.instr_lang)
         c["mentions_translation"] += talks_about_translation(turn.output.message + " " + turn.output.plan)
         tokens_in[turn.instr_lang].append(turn.usage.input_tokens)
         tokens_out[turn.instr_lang].append(turn.usage.output_tokens)

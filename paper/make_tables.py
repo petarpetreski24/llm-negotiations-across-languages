@@ -23,7 +23,7 @@ ISSUES = {
     "filling": ("Filling period (years)", "3 / 5 / 7 / 10 / 15"),
     "release": ("Drought release (billion m$^3$/year)", "25 / 30 / 35 / 40 / 45"),
     "compensation": ("Farmers' fund (USD million)", "0 / 100 / 250 / 500 / 1000"),
-    "electricity": ("Discounted electricity (\\%)", "0 / 10 / 20 / 30 / 40"),
+    "electricity": ("Output sold at a discount (\\%)", "0 / 10 / 20 / 30 / 40"),
     "monitoring": ("Monitoring", "none / reports / portal / commission / commission + observers"),
     "communique": ("Statement on 1929 treaty", "recognizes rights / acknowledges use / takes note / "
                                                "equitable use / no reference"),

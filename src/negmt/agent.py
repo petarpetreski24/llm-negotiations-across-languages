@@ -69,7 +69,7 @@ class Agent:
         self.schema = agent_output_json_schema(scenario)
         self.history: list[dict[str, str]] = []  # alternating user / assistant, append-only
         self.last_plan = ""
-        self.last_message = ""
+        self.own_messages: list[str] = []  # this agent's messages so far, for the repeat check
         self.shown: set[str] = set()  # briefing sections already shown to this agent
 
     def act(self, round_no: int, incoming: Optional[str]) -> AgentTurn:
@@ -108,15 +108,17 @@ class Agent:
                 last_error = str(err)
                 codes.append(err.code)
                 rejected.append(resp.text)
-                messages = messages + [
-                    {"role": "assistant", "content": resp.text},
-                    {"role": "user", "content": self.prompts.retry_message(self.spec, err)},
+                # The retry asks afresh, with the reason under the turn message, and leaves the rejected reply out:
+                # with it in the conversation the model copied it word for word (Qwen, 5 of 5 samples for a repeated
+                # message; without it 3 of 5 wrote a new one; smoke-finki-api5, 5 Dec).
+                messages = self.history + [
+                    {"role": "user", "content": turn_msg + "\n\n" + self.prompts.retry_message(self.spec, err)},
                 ]
                 continue
             # keep only the clean exchange in history
             self.history += [{"role": "user", "content": turn_msg}, {"role": "assistant", "content": resp.text}]
             self.last_plan = out.plan
-            self.last_message = out.message
+            self.own_messages.append(out.message)
             return AgentTurn(
                 output=out,
                 raw=resp.text,
@@ -152,14 +154,20 @@ class Agent:
         """Checks that never fail a run (smoke-finki-api2, 4 Dec): Qwen sent the same message 5 times in a
         stalemate; Gemma left every issue null in "their_offer_as_understood" after the other side had spoken.
         Accepting or walking away may repeat earlier wording, and so may short messages (under 20 words).
-        Only a repeated message is retried (errors.SOFT_RETRIED). An all-null reading is logged, not retried: half
-        of the all-null readings in the hosted smoke runs followed a message with no figures at all, and the retry
-        made Gemma invent options the other side had not proposed (smoke-finki-api5, 5 Dec).
+        A plan outside the instruction language is retried too: Qwen, told in Russian to negotiate in English,
+        sometimes began in English and kept to it for the whole run (smoke-finki-api6, 5 Dec).
+        A repeated message and a plan in the wrong language are retried (errors.SOFT_RETRIED). An all-null reading
+        is logged, not retried: half of the all-null readings in the hosted smoke runs followed a message with no
+        figures at all, and the retry made Gemma invent options the other side had not proposed (smoke-finki-api5).
+        A message is compared with all of the agent's earlier messages, not only the last: in stalemates Qwen
+        alternated between two messages word for word (A, B, A, B), which the last one never shows (smoke-finki-api7).
         Returns the problem instead of raising it, so the turn can log one that the reply taken still has."""
-        if out.decision == "continue" and self.last_message and len(out.message.split()) >= 20:
-            ratio = difflib.SequenceMatcher(None, self.last_message, out.message).ratio()
+        if out.decision == "continue" and self.own_messages and len(out.message.split()) >= 20:
+            ratio = max(difflib.SequenceMatcher(None, m, out.message).ratio() for m in self.own_messages)
             if ratio >= self.REPEAT_SIMILARITY:
                 return InvalidReply("repeated_message", similarity=round(ratio, 2))
+        if not langcheck.plan_matches(out.plan, self.spec.instr_lang):
+            return InvalidReply("plan_language", expected=self.spec.instr_lang, detected=langcheck.detect(out.plan))
         if incoming and all(v is None for v in out.their_offer_as_understood.values()):
             return InvalidReply("nothing_understood")
         return None
@@ -174,6 +182,11 @@ class Agent:
             out = AgentOutput.model_validate(data)
         except ValidationError as err:
             loc = err.errors()[0]["loc"]
+            if len(loc) > 1 and loc[0] in ("my_offer", "accepted_terms"):
+                # A null or a word where an option number belongs. "The field my_offer.compensation has the wrong
+                # type" did not help: Gemma (JSON mode, no server-side schema) left the fund null 3 times in a row
+                # when its message only offered to "discuss" a fund (smoke-finki-api6, 5 Dec).
+                raise InvalidReply("invalid_offer", field=str(loc[0])) from err
             raise InvalidReply("schema", field=".".join(str(x) for x in loc) or "reply") from err
 
         self._check_deal(out.my_offer, "my_offer")

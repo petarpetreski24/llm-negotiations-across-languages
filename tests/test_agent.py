@@ -85,6 +85,9 @@ def test_russian_speaker(scenario):
         ("not json", "not_json"),
         (json.dumps({"message": "x"}), "schema"),
         (reply(offer={**OFFER, "filling": 9}), "invalid_offer"),
+        (reply(offer={**OFFER, "compensation": None}), "invalid_offer"),  # Gemma in JSON mode (smoke-finki-api6)
+        (reply(offer={**OFFER, "compensation": "no fund"}), "invalid_offer"),
+        (reply(decision="accept", accepted={**OFFER, "release": None}), "invalid_offer"),
         (reply(decision="accept", accepted=None), "accept_without_terms"),
         (reply(accepted=OFFER), "terms_without_accept"),
         (reply(their_offer_as_understood={"filling": 9}), "invalid_option"),
@@ -155,6 +158,23 @@ def test_a_repeated_message_is_retried_once_rephrased(scenario):
     assert turn.retry_codes == ["repeated_message"] and turn.soft_flag is None
 
 
+def test_a_message_repeating_an_earlier_one_is_retried_too(scenario):
+    # in stalemates Qwen alternated between two messages word for word: A, B, A, B (smoke-finki-api7, 5 Dec)
+    U = {"their_offer_as_understood": dict(OFFER)}
+    other = ("Our position is unchanged on the filling period and the reports; we ask you once more to accept "
+             "a balanced package that protects both of our peoples.")
+    agent, llm = make(scenario, [reply(SAME), reply(other, **U), reply(SAME, **U), reply("A third wording, for you.", **U)])
+    agent.act(1, None)
+    assert agent.act(2, "Their message.").retries == 0  # B differs from A
+    turn = agent.act(3, "Their message again.")  # A again: not the last message, but an earlier one
+    assert turn.retries == 1 and turn.retry_codes == ["repeated_message"] and turn.output.message == "A third wording, for you."
+    assert "repeated_message" in llm.calls[-1][-1]["content"]
+    from negmt.prompts import TemplatePromptBuilder
+    from tests.conftest import ROOT
+    worded = TemplatePromptBuilder(ROOT / "configs").error_text("en", InvalidReply("repeated_message", similarity=1.0))
+    assert "one of your earlier messages" in worded
+
+
 def test_soft_checks_never_fail_a_run(scenario):
     agent, _ = make(scenario, [reply(SAME, their_offer_as_understood=dict(OFFER))] * 4)
     agent.act(1, None)
@@ -180,3 +200,32 @@ def test_all_null_understood_offer_after_the_other_side_spoke_is_logged_not_retr
     agent2, _ = make(scenario, [reply()])
     opening = agent2.act(1, None)
     assert opening.retries == 0 and opening.soft_flag is None  # opening turn: nothing to understand yet
+
+
+def test_a_retry_leaves_the_rejected_reply_out(scenario):
+    # with the rejected reply in the conversation Qwen copied it word for word (smoke-finki-api5, 5 Dec)
+    bad = "not json"
+    agent, llm = make(scenario, [bad, reply()])
+    agent.act(1, "Their offer.")
+    retry_call = llm.calls[1]
+    assert all(m["content"] != bad for m in retry_call) and [m["role"] for m in retry_call] == ["user"]
+    assert retry_call[0]["content"].startswith(llm.calls[0][-1]["content"])  # the turn message, then the reason
+    assert "invalid" in retry_call[0]["content"] and len(agent.history) == 2
+
+
+def test_a_plan_outside_the_instruction_language_is_retried(scenario):
+    from negmt.prompts import TemplatePromptBuilder
+    from tests.conftest import ROOT
+
+    spec = AgentSpec(role="veskaria", persona="dove", instr_lang="ru", dialog_lang="en", model="scripted")
+    english_plan = reply(message="Our proposal stands.", plan="Their offer scores only 10 points, far below our walk-away.")
+    russian_plan = reply(message="Our proposal stands.", plan="Их предложение даёт нам только 10 баллов, держимся.")
+    llm = ScriptedLLM([english_plan, russian_plan])
+    agent = Agent(spec, scenario, llm, TemplatePromptBuilder(ROOT / "configs"), max_rounds=10)
+    turn = agent.act(1, None)
+    assert turn.retries == 1 and turn.retry_codes == ["plan_language"] and turn.soft_flag is None
+    assert "заметка в поле \"plan\" должна быть написана на русском языке" in llm.calls[1][-1]["content"]
+    # a Russian plan that quotes the JSON keys is still Russian
+    keys_plan = reply(message="Our proposal stands.", plan="Мои баллы: 13 (filling) + 10 (release) + 20 (compensation) = 43.")
+    agent2 = Agent(spec, scenario, ScriptedLLM([keys_plan]), TemplatePromptBuilder(ROOT / "configs"), max_rounds=10)
+    assert agent2.act(1, None).retries == 0

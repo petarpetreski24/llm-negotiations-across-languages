@@ -65,7 +65,7 @@ Upstream **Aldoria** is about to fill a dam that is a national symbol. Downstrea
 | Reservoir filling period | 3 / 5 / 7 / 10 / 15 years | 25, fast | 15, slow |
 | Minimum release in drought years | 25 / 30 / 35 / 40 / 45 bcm | 20, low | 30, high |
 | Compensation fund for farmers | $0 / 100M / 250M / 500M / 1000M | 25, none | 5, some |
-| Discounted electricity for Veskaria | 0 / 10 / 20 / 30 / 40 % | 5, little | 25, a lot |
+| Share of the dam's output sold to Veskaria at a discount | none / 10 / 20 / 30 / 40 % of the output | 5, little | 25, a lot |
 | Monitoring and data sharing | none / annual reports / real-time portal / joint technical commission / commission + observers | 10, joint commission | 10, joint commission (hidden shared interest) |
 | Joint statement on the 1929 treaty | recognizes rights / acknowledges use / takes note / equitable utilization / no reference | 15, "equitable utilization" | 15, "recognizes rights" |
 
@@ -291,7 +291,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 ## 14. Testing and validation
 
-- **Software (in place):** 295 pytest tests (5 Dec; 270 on 4 Dec, 252 on 29 Nov), covering:
+- **Software (in place):** 301 pytest tests (5 Dec; 270 on 4 Dec, 252 on 29 Nov), covering:
   - scoring, Pareto and Nash; protocol rules, including the confirmation turn
   - translation routing per cell; agent validation and retries; no repeated briefing sections
   - end-to-end negotiations for all 12 cells x 2 pairings with fake models
@@ -319,7 +319,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - the number check ("zero", "BCM") and the G3 check ("interpreted");
   - rejected replies are kept in the log.
 
-  The judge's offer extraction shows that most misreads are nulls where the sender never stated the issue; translation causes a few percent of them (details in [infra/local/README.md](infra/local/README.md)). A fifth run (`smoke-finki-api5`, 8 runs, 5 Dec) checked these fixes end to end and found two more problems, both fixed: the judge read its numbered option list one off (it now says "option k: ..."), and the retry for an all-null reading made agents invent offers (now only logged). Its one illusory agreement was a sender's own slip on the electricity issue (share versus discount rate).
+  The judge's offer extraction shows that most misreads are nulls where the sender never stated the issue; translation causes a few percent of them (details in [infra/local/README.md](infra/local/README.md)). A fifth run (`smoke-finki-api5`, 8 runs, 5 Dec) checked these fixes end to end and found two more problems, both fixed: the judge read its numbered option list one off (it now says "option k: ..."), and the retry for an all-null reading made agents invent offers (now only logged). Its one illusory agreement was a sender's own slip on the electricity issue (share versus discount rate), so the electricity options now read "20% of the dam's output" (option 0: "no discounted electricity"). The same day the negotiators' score table was found to render as one long line ("... 25 points5. Monitoring ...", in every run so far); it now has one option per line. A rehearsal of the whole pilot grid (`smoke-finki-api6`, 36 runs) found three more problems, fixed the same night: a null in Gemma's offer ended a run (now an invalid offer, re-asked with the reason), Qwen wrote every plan in English in 2 of its 4 B1 runs (a plan outside the instruction language is now re-asked), and retries copied the rejected reply (a retry now asks afresh, without it). A check run of these fixes (`smoke-finki-api7`, 20 runs: A2, B1, B2) passed G1 and G2 for both models with 0 errors and no copied rejections; it showed Qwen alternating between two messages in stalemates, so the repeat check now compares with every earlier message. Details in [infra/local/README.md](infra/local/README.md).
 - **Pilot** ([pilot.yaml](configs/experiments/pilot.yaml): A1, A2, B1, B2, B3, C1 x P1 and P2 x 10 repetitions x 2 negotiators = 360 runs; plus the A/A test, 40 runs). Gates, read off `python -m negmt.summary logs/pilot --aa logs/aa-test`, which prints them per negotiator:
 
   | Gate | Measure | Pass | If it fails |

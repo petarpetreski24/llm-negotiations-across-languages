@@ -143,28 +143,50 @@ Fourth run after the pre-pilot fixes, `smoke-finki-api4` (5 Dec; the pilot's six
 - **Mentions of translation (G3).** The old pattern matched "interpreted" in both replies it caught ("would be interpreted by our people as..."). `textcheck.talks_about_translation` matches only talk about translating the messages, in both languages, and leaves figurative uses alone («перевести наше предложение в цифры»). It finds 0 mentions in the third and fourth runs.
 - **Rejected replies are kept.** Each turn logs `rejected_raw`, the text of every attempt that was rejected. A run that fails after its retries names the reasons and quotes the last reply.
 - **Defaults.** `negmt.backtranslate`, `negmt.judge` and `negmt.mtcompare` now default to the hosted systems (Mistral and NLLB-600M, the Gemma judge, 8 requests at once).
-- **Where misreads come from.** The judge's offer extraction (Gemma; 230 messages, 1,380 issue readings) shows what each message stated and what its translation delivered. Senders state their own offer on 99% of the issues they mention; translation changed 3% of those. Of the 110 misread readings:
+- **Where misreads come from.** The judge's offer extraction (Gemma) shows what each message stated and what its translation delivered. Redone with the corrected judge prompt (below) on the fourth and fifth runs together (329 messages, 1,818 readings of an incoming offer): senders state their own offer on 99% of the issues they mention, and translation changed 3% of those. Of the 145 misread readings:
   - 67% are nulls where the sender never stated the issue;
-  - 17% are nulls where it was stated and delivered;
+  - 14% are nulls where it was stated and delivered;
   - 6% are guesses at an unstated issue;
-  - 4% are plain misreads;
-  - 3% were lost in translation;
-  - 2% followed a translation that changed the value;
-  - 1% followed the sender's words, which differed from its own JSON offer.
+  - 6% are plain misreads;
+  - 4% followed the sender's words, which differed from its own JSON offer;
+  - 2% were lost in translation;
+  - 1% followed a translation that changed the value.
 
   So the per-issue misread rate (G6) mostly measures what senders leave unsaid. The judge-based measure (stated, delivered, understood) is the one that isolates translation.
 - **Walk-aways and the deal below a walk-away value** come from the models' own reasoning: miscounted scores, and one persona treating a "dangerous" clause as a red line. They are not scoring errors: the scores in the materials match the score table.
 - **For the analysis.** A run that ends in `error` counts as no deal. With one repetition per cell the cluster bootstrap's intervals mean nothing yet; the pilot has 10.
 
 Fifth run with these fixes, `smoke-finki-api5` (5 Dec; A1, B2 with and without the role swap, C1; Hawk-Dove; both negotiators; 8 runs): 0 crashes, 0 errors; 6 deals, 1 walk-away (no better offer on the table) and 1 illusory agreement; every reply valid at the first try; every message and plan in the right language; 0 mentions of translation; `rejected_raw` complete on all 5 retried turns; the serving record shows the NLLB input cleaning, and NLLB kept all 5 quoted phrases; 2 of 99 replies repeated an earlier plan word for word (8 of 230 in the fourth run). What it showed:
-- **The illusory agreement was the sender's own slip, not translation.** Qwen offered "20% of output at a 10% discount" and coded electricity as option 1 (10%); the reader coded the 20% share, which is right. The issue is the share sold at a discount; the discount rate is not an issue, so agents invent one. Spelling the options out ("20% of the dam's output") would remove the second percentage. The materials are confirmed, so this waits for a decision.
+- **The illusory agreement was the sender's own slip, not translation.** Qwen offered "20% of output at a 10% discount" and coded electricity as option 1 (10%); the reader coded the 20% share, which is right. The issue is the share sold at a discount; the discount rate is not an issue, so agents invent one. The options are now spelled out ("20% of the dam's output", «20% выработки плотины», option 0 "no discounted electricity"), approved on 5 Dec.
 - **All 10 number/unit flags are real NLLB errors on Qwen's "bcm"/"BCM"** ("40 MB", "$30 billion", «миллиардов см»). Gemma spells units out and had 0 flags in both runs. None came from the input cleaning: no message has a non-breaking space between digits, which the Moses rules would turn into a decimal point.
-- **The judge read its option list one off.** The list was numbered "0. no fund ... 3. USD 500 million", and Gemma gave option 2 for a plain "USD 500 million" in 2 of 3 repeats. It now says "option 3: ...", as in the negotiators' prompt, which gave the right option in every repeat. The misread breakdown above used the old list and is being redone (`analysis/out/judge-5dec`).
+- **The judge read its option list one off.** The list was numbered "0. no fund ... 3. USD 500 million", and Gemma gave option 2 for a plain "USD 500 million" in 2 of 3 repeats. It now says "option 3: ...", as in the negotiators' prompt, which gave the right option in every repeat. The misread breakdown above is the one redone with the corrected list (`analysis/out/judge-5dec`); the shares hardly moved.
 - **The "nothing understood" retry is gone.** All-null readings were 8 of about 870 replies in the hosted runs, all Gemma. Half followed a message with no figures at all, and in this run the retry made Gemma invent two options nobody had proposed. Such readings are now logged (`soft_flag`), not retried; a repeated message is still retried. In all 5 retried turns the two rejected attempts began word for word the same: the model tends to copy its rejected reply.
 
-## Running the pilot (ready 4 Dec, not started)
+### Pilot rehearsal, `smoke-finki-api6` (5 Dec)
 
-Start the NLLB service (above), keep the laptop plugged in and awake, then:
+The pilot's grid with one repetition (9 cell variants × 2 pairings × 2 negotiators = 36 runs), with the electricity options spelled out and the score table fixed to one option per line; retries still as before. 31 minutes, 0 crashes: 29 deals, 3 walk-aways, 2 timeouts, 1 illusory agreement, 1 error. The log audit (spec, prompts, routing, what each agent saw, retries and outcome rebuilt from the logs) found no failures. What it showed:
+- **Gemma's one error run** (A2, Dove-Dove): it left the compensation fund null in its offer three times in a row. JSON mode has no server-side schema, and the retry said only that `my_offer.compensation` had the wrong type. A null or a word where an option number belongs is now an `invalid_offer`, whose retry says what is wrong.
+- **Qwen wrote every plan in English in 2 of its 4 B1 runs** (instructed in Russian, negotiating in English; 16 of its 131 plans under Russian instructions; Gemma 0 of 74). G2 would fail for Qwen (94.4% of plans). A plan outside the instruction language is now retried (`plan_language`); a plan that quotes the JSON keys in Latin letters still counts as Russian.
+- **Rejected replies were copied:** in 5 of the 18 retried turns every rejected attempt was the same text. A retry now asks afresh: the reason goes under the turn message, and the rejected reply is left out of the conversation.
+- **Electricity:** of 490 sentences about the discount, one has two different percentages, and it is about the share ("15% of dam output ... a modest increase from your 10%"). No agent invented a discount rate.
+- **The illusory agreement (Gemma, C1, Dove-Dove) was a wording that matches no option:** Aldoria proposed a communiqué that "acknowledges historic use while affirming the principle of equitable and reasonable utilization"; Veskaria coded it as option 1 (historical use), Aldoria as option 3. The round trip kept that wording, though NLLB also turned Veskaria into "Vespasian" and "the Veskariya River".
+- **The deal below a walk-away value** (Qwen, B2-swap, Hawk-Dove): Veskaria's plan put the deal at "~61" points; it was worth 41.
+- **Number/unit flags:** Qwen through NLLB 21 of 53 translations (its "bcm" again); all other model-system pairs 5 of 184.
+- **Speed (G9):** 70 runs per hour, so the pilot takes about 5 h and the main grid about 27 h.
+
+### Check of the retry changes, `smoke-finki-api7` (5 Dec)
+
+A2, B1 and B2 (where the rehearsal's problems came up), both pairings, both negotiators, one repetition: 20 runs in 17 minutes, 0 crashes, 0 errors; 15 deals, 3 walk-aways, 2 illusory agreements. G1 and G2 pass for both models: 99.1% (Gemma) and 100% (Qwen) of replies valid at the first try, every message and every plan in the right language. The audit found no failures.
+- **Retries no longer copy:** 12 retried turns, none with identical rejected attempts (5 of 18 in the rehearsal), `rejected_raw` complete. Qwen's repeated messages: 12 retries, 1 left after two retries (24 and 5 in the rehearsal, with almost twice the runs).
+- **Plans:** one plan in the wrong language (Gemma), fixed by its retry. Qwen wrote its B1 plans in Russian from the start this time; the rehearsal's English plans came from 2 of its 4 B1 runs, so they are a matter of chance per run.
+- **Repeats of an earlier message:** in two Qwen stalemates (A2) both sides alternated between two messages word for word (A, B, A, B), which a check on the last message never sees. The repeat check now compares a message with all of the agent's earlier messages (its retry says "repeats one of your earlier messages"). Replayed against Qwen at two of those turns, the logged replies are now flagged, and all 8 samples ended with a new message (highest similarity to any earlier one 0.85); Veskaria's offer stayed the same in every retried sample.
+- **The two illusory agreements are not translation (B1 has no channel):** Qwen offered "25% of electricity", between options 2 and 3, and each side coded it as its own favourite. Gemma's Veskaria accepted with release option 4 although Aldoria's last message said only "you have accepted our proposal on the drought release", without the figure. With the rehearsal's communiqué wording that matched no option, two of the three illusory agreements in the rehearsal and this check came from offers between or across the options. The prompt does not forbid such offers; a rule against them would change the confirmed materials, so it is left as a proposal, to be decided with the pilot's numbers.
+- **Number/unit flags:** Qwen through NLLB 27 of 62 translations ("bcm"), Gemma through NLLB 3 of 40.
+- **Speed:** 85 runs per hour.
+
+## Running the pilot
+
+Start the NLLB service (above), keep the laptop plugged in and awake, then check the endpoints and run the pilot and the A/A test one after the other. `infra/local/run_experiments.sh` (Git Bash) does both, with up to three passes each, so runs that crashed are redone; it writes the console to `logs/<experiment>-console.log`, and `infra/local/watch_console.sh` turns those logs into a short event stream (crashes, failed runs, progress every 30 runs). By hand:
 
 ```powershell
 .venv\Scripts\python.exe -m negmt.runner configs\experiments\pilot.yaml --check
@@ -185,6 +207,13 @@ Start the NLLB service (above), keep the laptop plugged in and awake, then:
 - Runs go repetition by repetition (every cell, pairing and model, then the next repetition), so stopping early leaves a balanced sample; a restart skips every finished run.
 - The summary prints the totals per negotiator and gates G1–G7 and G9. G8: `python -m negmt.mtcompare logs\pilot --systems mistral-small-mt nllb-200-600m --cometkiwi --out analysis\out\g8`.
 - After the pilot, copy `logs\` and `cache\` somewhere safe: they are not in git.
+
+How the pilot is validated (set up 5 Dec):
+- **Before:** `--check` (every model, both translators, the embedder, NLLB's input cleaning); a rehearsal of the whole grid with one repetition (`smoke-finki-api6`), read with the checks below; the code and configs committed, so every pilot log maps to one commit.
+- **During:** the crash count, runs ending in `error` and progress (`watch_console.sh`); partial summaries (`negmt.summary` works on an unfinished folder) to catch drift in format validity, language, soft checks or number errors early.
+- **After, the data:** every planned run logged once; no `error` endings left unexplained; the serving record shows the same models and NLLB's cleaning; each run rebuilt from its log (spec, prompts, routing, what each agent saw, outcome).
+- **After, the gates:** G1–G7 and G9 from `negmt.summary logs\pilot --aa logs\aa-test`; G8 from `negmt.mtcompare`.
+- **After, the measures:** the judge's offer extraction (what each message stated, what its translation delivered, what the reader understood), so misreads split into sender, translation and reader; every illusory agreement and every deal below a walk-away value read and classified; a sample of the flagged translations read by hand; a few whole negotiations per cell read end to end.
 
 What the pre-pilot check on 4 Dec found and fixed:
 - G1 would have counted soft-check retries as format failures (Qwen was at exactly 95.0% in run 3 because of them): every turn now logs why each attempt was rejected.

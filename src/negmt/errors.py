@@ -19,12 +19,15 @@ CODES = (
     "wrong_language",
     # soft checks (agent.py): never fail a run; logged on the turn if the reply taken still has them
     "repeated_message",
+    "plan_language",
     "nothing_understood",
 )
-SOFT = ("repeated_message", "nothing_understood")
+SOFT = ("repeated_message", "plan_language", "nothing_understood")
 # The soft checks that are worth a retry. "nothing_understood" is only logged: the prompt allows null for anything
 # the other side did not make clear, and retrying made Gemma invent options nobody had proposed (smoke-finki-api5).
-SOFT_RETRIED = ("repeated_message",)
+# "plan_language": Qwen, told in Russian to negotiate in English, sometimes wrote its first plan in English and then
+# kept English for the whole run (all 7 plans of one smoke-finki-api6 run); gate G2 wants plans in the instruction language.
+SOFT_RETRIED = ("repeated_message", "plan_language")
 
 
 class InvalidReply(ValueError):

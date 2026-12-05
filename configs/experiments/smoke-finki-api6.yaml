@@ -1,0 +1,15 @@
+# Rehearsal of the pilot (5 Dec): the pilot's grid with 1 repetition instead of 10, after the electricity options
+# were spelled out and the score table was fixed to one option per line.
+# 9 cell variants x 2 pairings x 1 repetition x 2 negotiators = 36 runs, about 30-40 minutes at the key's limit.
+id: smoke-finki-api6
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: [A1, A2, B1, B2, B3, C1]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/smoke-finki-api6
+cache_dir: cache

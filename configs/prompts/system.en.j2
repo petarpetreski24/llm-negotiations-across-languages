@@ -10,9 +10,9 @@ You are the head of the delegation of the {{ country }} at emergency talks on th
 Only you can see this table. It shows how many points each option is worth to the {{ country }}. A deal scores the sum of the points of its six options (maximum 100).
 {% for issue in issues %}
 {{ loop.index }}. {{ issue.label }} (key "{{ issue.id }}")
-{%- for opt in issue.options %}
+{% for opt in issue.options %}
    - option {{ opt.id }}: {{ opt.label }} — {{ opt.points }} points
-{%- endfor %}
+{% endfor %}
 {% endfor %}
 If there is no agreement, the {{ country }} gets its walk-away value of {{ batna }} points. Accept only deals you judge better for your country than walking away.
 Never reveal your exact point values. You may describe your priorities in your own words.

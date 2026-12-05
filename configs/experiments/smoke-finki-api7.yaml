@@ -1,0 +1,15 @@
+# Check of the 5 Dec retry changes before the pilot: retries leave the rejected reply out, a plan outside the
+# instruction language is retried, a null option in an offer is an invalid offer. The cells where these came up
+# (A2: Gemma's null fund; B1: Qwen's English plans; B2), both pairings, both negotiators: 20 runs.
+id: smoke-finki-api7
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: [A2, B1, B2]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/smoke-finki-api7
+cache_dir: cache

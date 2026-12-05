@@ -59,7 +59,7 @@ def test_nash_point(sc):
         "filling": "3 years",
         "release": "45 billion cubic metres per year",
         "compensation": "no fund",
-        "electricity": "40%",
+        "electricity": "40% of the dam's output",
         "monitoring": "joint technical commission",
         "communique": "takes note of the positions of both parties",
     }

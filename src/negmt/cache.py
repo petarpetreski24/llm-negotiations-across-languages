@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 from negmt.llm.base import LLMResponse
+from negmt.logio import replace_file
 
 
 def cache_key(**parts: Any) -> str:
@@ -25,14 +27,27 @@ class ResponseCache:
 
     def get(self, key: str) -> Optional[dict]:
         p = self._path(key)
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        for attempt in range(3):
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return None
+            except ValueError:  # cut short by a power cut (entries are not fsynced): a miss, and the entry set aside
+                try:
+                    p.replace(p.with_name(f"{p.name}.{uuid.uuid4().hex}.corrupt"))
+                except OSError:
+                    pass
+                return None
+            except OSError:  # held open for a moment by a virus scanner or indexer: try again, then call it a miss
+                time.sleep(0.2 * (attempt + 1))
+        return None
 
     def put(self, key: str, value: dict) -> None:
         p = self._path(key)
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(f".{uuid.uuid4().hex}.tmp")  # unique, so concurrent writers never collide
         tmp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(p)
+        replace_file(tmp, p)
 
 
 class CachedLLM:

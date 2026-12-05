@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 from typing import Iterable
 
@@ -25,8 +27,22 @@ def write_run(path: str | Path, spec: RunSpec, turns: Iterable[TurnRecord], outc
         for rec in turns:
             f.write(_line(rec))
         f.write(_line(outcome))
-    tmp.replace(path)  # atomic: a log file exists only if the run finished
+        f.flush()
+        os.fsync(f.fileno())  # on disk before it counts as logged, so a power cut cannot leave half a log behind
+    replace_file(tmp, path)  # atomic: a log file exists only if the run finished
     return path
+
+
+def replace_file(src: Path, dst: Path, attempts: int = 5) -> None:
+    """os.replace, tried again for a moment if Windows refuses because a virus scanner or indexer has dst open."""
+    for i in range(attempts):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(0.2 * (i + 1))
 
 
 def read_run(path: str | Path) -> tuple[dict, list[TurnRecord], Outcome]:
@@ -35,6 +51,17 @@ def read_run(path: str | Path) -> tuple[dict, list[TurnRecord], Outcome]:
         raise ValueError(f"{path}: incomplete run log")
     turns = [TurnRecord.model_validate(l) for l in lines[1:-1]]
     return lines[0], turns, Outcome.model_validate(lines[-1])
+
+
+def is_complete(path: str | Path) -> bool:
+    """Whether a log holds a whole run (spec first, outcome last), without validating every turn as read_run does."""
+    try:
+        lines = [l for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+        first, last = json.loads(lines[0]), json.loads(lines[-1])
+        return isinstance(first, dict) and isinstance(last, dict) and first.get("type") == "spec" \
+            and last.get("type") == "outcome"
+    except (OSError, ValueError, IndexError):  # unreadable, not UTF-8 or JSON (both ValueErrors), or empty
+        return False
 
 
 def _line(model: BaseModel) -> str:

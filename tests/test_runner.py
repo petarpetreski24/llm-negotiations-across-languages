@@ -1,12 +1,13 @@
+import json
 from pathlib import Path
 
 import pytest
 
 from negmt.cache import CachedLLM, ResponseCache
 from negmt.llm.fake import FakeNegotiator, ScriptedLLM
-from negmt.logio import log_path
+from negmt.logio import is_complete, log_path
 from negmt.prompts import PlainPromptBuilder
-from negmt.runner import Experiment, main, plan_runs, run_experiment
+from negmt.runner import Experiment, main, pending, plan_runs, run_experiment
 from negmt.translation.fake import TaggingTranslator
 from tests.conftest import ROOT
 
@@ -309,3 +310,55 @@ def test_walk_away_values_follow_the_negotiator_model(scenario, cells, tmp_path)
     rows, totals = summarize(e.log_dir, per_model)  # each run valued with the walk-away values in its own header
     assert len(rows) == 2 and totals["outcomes"] == {"deal": 2}
     assert totals["retry_reasons"].get("accept_below_walkaway", 0) >= 1
+
+
+# ---------------------------------------------------------------- resilience for the main grid (audit, 5 Dec)
+
+
+def test_a_log_cut_short_is_set_aside_and_its_run_redone(scenario, cells, tmp_path):
+    variants, pairings = cells
+    e = exp(tmp_path, reps=1, cells=["A1"], persona_pairings=["P1", "P2"])
+    specs = plan_runs(e, variants, pairings)
+    run_experiment(e, scenario, specs, *factories(scenario), PlainPromptBuilder())
+    cut = log_path(e.log_dir, specs[0].run_id)
+    text = cut.read_text(encoding="utf-8")
+    cut.write_text(text[: len(text) // 2], encoding="utf-8")  # what a disk error or power cut can leave
+    assert not is_complete(cut) and is_complete(log_path(e.log_dir, specs[1].run_id))
+    assert [s.run_id for s in pending(e, specs, set_aside=False)] == [specs[0].run_id] and cut.exists()
+    again = run_experiment(e, scenario, specs, *factories(scenario), PlainPromptBuilder())
+    assert again.finished == 1 and again.skipped == 1 and is_complete(cut) and not pending(e, specs)
+    assert len(list(cut.parent.glob(cut.name + ".bad-*"))) == 1  # kept for a look; *.jsonl readers skip it
+
+
+@pytest.mark.parametrize("content,whole", [
+    (b'{"type": "spec"}\n{"type": "turn"}\n{"type": "outcome"}\n', True), (b"", False), (b"\x00" * 64, False),
+    (b'{"type": "spec"}\n', False), (b'\xff\xfe{"type"', False), (b"[1]\n[2]\n", False),
+])
+def test_is_complete_on_damaged_files(tmp_path, content, whole):
+    p = tmp_path / "x.jsonl"
+    p.write_bytes(content)
+    assert is_complete(p) is whole and not is_complete(tmp_path / "missing.jsonl")
+
+
+def test_an_outage_stops_the_pass_and_each_crash_is_noted(scenario, cells, tmp_path):
+    variants, pairings = cells
+    e = exp(tmp_path, reps=5, cells=["A1"], persona_pairings=["P1", "P2"], concurrency=1)  # 10 runs, one at a time
+    specs = plan_runs(e, variants, pairings)
+    summary = run_experiment(e, scenario, specs, *factories(scenario, crash_on="/A1/"), PlainPromptBuilder(),
+                             max_consecutive_crashes=3)
+    assert summary.aborted == "3 runs in a row crashed, the last with ConnectionError: server down"
+    assert len(summary.crashed) >= 3 and len(summary.crashed) + summary.not_started == 10 and summary.finished == 0
+    noted = [json.loads(l) for l in (Path(e.log_dir) / "_crashes.log").read_text(encoding="utf-8").splitlines()]
+    assert [n["run_id"] for n in noted] == [r for r, _ in summary.crashed]
+    assert {n["error"] for n in noted} == {"ConnectionError: server down"}
+
+
+def test_a_damaged_cache_entry_counts_as_a_miss(tmp_path):
+    cache = ResponseCache(tmp_path)
+    CachedLLM(ScriptedLLM(['{"x": 1}']), cache).generate("s", [], {}, seed=1)
+    entry = next(tmp_path.rglob("*.json"))
+    entry.write_bytes(b"\x00" * 40)  # what a power cut can leave of an entry not yet on disk
+    again = CachedLLM(ScriptedLLM(['{"x": 2}']), cache)
+    assert again.generate("s", [], {}, seed=1).text == '{"x": 2}' and again.misses == 1
+    assert len(list(tmp_path.rglob("*.corrupt"))) == 1
+    assert CachedLLM(ScriptedLLM([]), cache).generate("s", [], {}, seed=1).text == '{"x": 2}'  # stored anew

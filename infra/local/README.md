@@ -225,20 +225,54 @@ What the pre-pilot check on 4 Dec found and fixed:
 ### The pilot (5 Dec): results and fixes
 
 360 runs and the A/A test (40) finished with no crashed run and one run ending in an error. The findings, the gates and every fix are in [docs/pilot-report.md](../../docs/pilot-report.md). For running:
-- **Keep long runs outside the assistant's session.** The session that started the pilot ended at 04:07, and the NLLB service and the driver it had started stopped with it (62 of 360 runs done; resumed at 09:55, the logged runs skipped). For the main runs (about 25 hours), start both from your own PowerShell window, each in its own terminal, so nothing ties them to a chat session:
-
-```powershell
-.venv\Scripts\python.exe infra\mt_service.py --model models\nllb-200-distilled-600M --ct2 models\nllb-200-distilled-600M-ct2-int8 --port 8003
-```
-
-```powershell
-& "C:\Program Files\Git\bin\bash.exe" infra/local/run_experiments.sh main
-```
+- **Keep long runs outside the assistant's session.** The session that started the pilot ended at 04:07, and the NLLB service and the driver it had started stopped with it (62 of 360 runs done; resumed at 09:55, the logged runs skipped). The main grid therefore runs under the supervisor, started from your own PowerShell window (next section).
 
 - `NEGMT_CONFIG_ROOT=<copy of configs>` runs an experiment with another copy of `configs/` (used for the walk-away calibration, gate G4).
 - The summary now reports the wrong-option and null readings separately, sorts number/unit changes by kind, measures speed over active time (pauses of 30 minutes or more left out), and checks the A/A test with the interval of the difference.
 - **Value check (after the A1 calibration):** an acceptance of terms worth no more than the walk-away value, or a walk-away from a proposal that, as the agent read it, is worth more, is asked again with the sum worked out from the agent's own table. So is a "continue" after which the talks end without a deal, the last message of the talks (added after the check run). The summary lists these as `accept_below_walkaway`, `walkaway_from_better` and `timeout_from_better` under the retry reasons, and decisions the agent kept under the problems left.
 - **Walk-away values per negotiator model:** `batna_by_model` in `configs/scenario/ostra.yaml` (both roles get the model's value; since 5 Dec Gemma 55 and Qwen 45, from the second calibration in [docs/pilot-report.md](../../docs/pilot-report.md) §5). Every run's log header records the values it was negotiated with (`meta.batna`), and the summary and the analysis use those. For logs made before that with a copy of `configs/`, pass the copy to the summary as well: `python -m negmt.summary logs/calib-a1-50 --config-root <copy>`.
+
+## Running the main grid (since 5 Dec)
+
+The main grid (1,920 runs) takes about a day. `python -m negmt.supervise` keeps it going until every run is logged, and `infra/local/start_run.ps1` starts the supervisor in the background with no window, apart from any terminal or app session. Run it from your own PowerShell window in the repository folder, not from inside the Claude app (processes started there end with its session). This laptop's PowerShell policy is AllSigned, which refuses unsigned scripts, so the command lifts it for this one process (no setting changes):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -ResumeAtLogon
+```
+
+Without `-ResumeAtLogon` it starts once. With it, Windows also starts it again at each logon (a Task Scheduler task named `negmt-main`), so a reboot only pauses the grid. Remove that task once the grid is done:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -Remove
+```
+
+Without the script, this starts it once (from the repository folder):
+
+```powershell
+Start-Process .venv\Scripts\pythonw.exe -ArgumentList "-m negmt.supervise configs\experiments\main.yaml" -WorkingDirectory (Get-Location).Path
+```
+
+Where it stands (runs logged, its state and last notes), and how to stop it (finished runs stay logged; starting it again continues):
+
+```powershell
+.venv\Scripts\python.exe -m negmt.supervise configs\experiments\main.yaml --status
+```
+
+```powershell
+.venv\Scripts\python.exe -m negmt.supervise configs\experiments\main.yaml --stop
+```
+
+What it takes care of:
+- **Crashed runs** are redone in the next pass, with no limit on passes. The replies a run already got come from the response cache, so redoing it costs no model calls up to where it stopped. Each crash is listed in `logs/main/_crashes.log`.
+- **Outages (FINKI, the network):** the runner stops a pass once 16 runs in a row have crashed (twice the runs in flight), instead of failing every remaining run. The supervisor then sends one tiny request to each model every 1–15 minutes and starts the next pass when they answer.
+- **The NLLB service:** it uses the one answering on port 8003 if there is one, starts one if not, and restarts it when it stops answering (output in `logs/nllb-service.log`). A copy of `mt_service.py` that hangs on the port is stopped; any other program there is left alone.
+- **A runner that dies or hangs:** restarted, at once if it exits, after 60 minutes without a new log if it hangs.
+- **Sleep:** Windows is kept awake while it runs. Closing the lid can still send the laptop to sleep, unless the lid is set to "Do nothing" when plugged in.
+- **Power cuts:** a log is on disk before it counts as logged (fsync). A log cut short is moved aside as `*.bad-<time>` and its run redone, and a damaged cache entry counts as a miss.
+- **Two supervisors:** a second one for the same experiment exits at once. When a supervisor ends, however it ends, its runner and NLLB service end with it, so no leftover runner works on the same runs.
+- **Giving up:** only after 24 hours without a new log, or after 6 passes in a row that logged nothing although the services answered (runs that fail every time). It then lists the missing runs with their last error in `logs/main-supervisor.log`.
+
+What stays with you: keep the laptop plugged in, pause Windows Update for the two days (Settings → Windows Update → Pause updates), and after a reboot without the logon task run `start_run.ps1 main` again. The runner's output is in `logs/main-console.log` (with the same `===` lines as `run_experiments.sh`, so `watch_console.sh` works on it), the supervisor's notes in `logs/main-supervisor.log` and its state in `logs/main-status.json`. Every run's log header records the commit (`meta.git`), with `-dirty` if code, configs or prompts differed from it.
 
 ## Switching to stronger models later
 

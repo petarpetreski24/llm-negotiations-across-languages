@@ -9,6 +9,9 @@ experiment runs against laptop stand-ins, a hosted API or the FINKI servers by c
 
 A run whose log file exists is skipped, so killing and restarting the runner is safe.
 Logs are written atomically (see logio.write_run), so a crashed run leaves no log and is redone.
+A log that is there but cut short (a disk error) is moved aside and its run redone.
+Crashed runs are listed in <log_dir>/_crashes.log. For long runs use negmt.supervise, which restarts this runner
+until every run is logged.
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ import yaml
 
 from negmt.cache import CachedLLM, ResponseCache
 from negmt.cells import CellVariant, build_run_spec, load_cells
-from negmt.logio import log_path
+from negmt.logio import is_complete, log_path
 from negmt.orchestrator import run_negotiation
 from negmt.prompts import PromptBuilder, TemplatePromptBuilder
 from negmt.scenario import Scenario
@@ -95,6 +98,38 @@ class RunSummary:
     status_counts: dict[str, int] = field(default_factory=dict)
     seconds: float = 0.0
     last: str = ""  # the run that just finished, with its status
+    aborted: str = ""  # why the pass stopped early (max_consecutive_crashes), if it did
+    not_started: int = 0  # runs left for the next pass after stopping early
+
+
+def pending(exp: Experiment, specs: list[RunSpec], set_aside: bool = True) -> list[RunSpec]:
+    """The runs without a complete log. A log that is there but cut short or unreadable is renamed to
+    <name>.bad-<time> (kept for a look, never read as a run), so its run is redone."""
+    todo = []
+    for s in specs:
+        path = log_path(exp.log_dir, s.run_id)
+        if path.exists():
+            if is_complete(path):
+                continue
+            if set_aside:
+                try:
+                    path.replace(path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}"))
+                except OSError:  # held open elsewhere: the run's new log replaces it anyway
+                    pass
+        todo.append(s)
+    return todo
+
+
+def note_crash(log_dir: str | Path, run_id: str, err: BaseException) -> None:
+    """One JSON line per crashed run in <log_dir>/_crashes.log (not *.jsonl, so nothing reads it as a run log)."""
+    try:
+        path = Path(log_dir) / "_crashes.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "run_id": run_id,
+                                "error": f"{type(err).__name__}: {err}"[:2000]}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
 
 
 def run_experiment(
@@ -106,9 +141,13 @@ def run_experiment(
     prompts: PromptBuilder,
     progress: Optional[Callable[[RunSummary], None]] = None,
     retriever_factory: Optional[RetrieverFactory] = None,
+    max_consecutive_crashes: Optional[int] = None,
 ) -> RunSummary:
+    """Runs every spec without a complete log. With max_consecutive_crashes, a pass in which that many runs crash
+    in a row (a server or the network down: nothing else would succeed either) stops starting new runs; the ones
+    already going finish, and the rest are left for the next pass."""
     summary = RunSummary(planned=len(specs))
-    todo = [s for s in specs if not log_path(exp.log_dir, s.run_id).exists()]
+    todo = pending(exp, specs)
     summary.skipped = len(specs) - len(todo)
     cache = ResponseCache(exp.cache_dir) if exp.cache_dir else None
     systems = {s.channel.system for s in todo if s.channel.system}
@@ -125,18 +164,27 @@ def run_experiment(
         return run_negotiation(spec, run_scenario, llms, prompts, translators, retrievers, log_dir=exp.log_dir)
 
     t0 = time.perf_counter()
+    streak = 0  # runs crashed in a row
     with ThreadPoolExecutor(max_workers=max(1, exp.concurrency)) as pool:
         futures = {pool.submit(one, s): s for s in todo}
         for fut in as_completed(futures):
+            if fut.cancelled():  # not started before the pass stopped early
+                continue
             spec = futures[fut]
             try:
                 res = fut.result()
+                streak = 0
                 summary.finished += 1
                 summary.status_counts[res.outcome.status] = summary.status_counts.get(res.outcome.status, 0) + 1
                 summary.last = f"{spec.run_id} {res.outcome.status}"
             except Exception as err:  # infrastructure failure: no log written, rerun later
+                streak += 1
                 summary.crashed.append((spec.run_id, f"{type(err).__name__}: {err}"))
                 summary.last = f"{spec.run_id} CRASHED {type(err).__name__}"
+                note_crash(exp.log_dir, spec.run_id, err)
+                if max_consecutive_crashes and streak >= max_consecutive_crashes and not summary.aborted:
+                    summary.aborted = f"{streak} runs in a row crashed, the last with {type(err).__name__}: {err}"
+                    summary.not_started = sum(f.cancel() for f in futures)  # True for each run not yet started
             summary.seconds = time.perf_counter() - t0
             if progress:
                 progress(summary)
@@ -310,6 +358,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="only list the planned runs")
     ap.add_argument("--check", action="store_true",
                     help="send one small request to every model, translator and embedder the experiment uses")
+    ap.add_argument("--max-consecutive-crashes", type=int, default=0, metavar="N",
+                    help="stop starting runs once N in a row have crashed (an outage); 0 = never (default)")
     args = ap.parse_args(argv)
 
     root = Path(args.config_root)
@@ -317,7 +367,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     scenario = Scenario.from_yaml(root / "scenario" / "ostra.yaml")
     variants, pairings = load_cells(root / "cells.yaml")
     specs = plan_runs(exp, variants, pairings)
-    done = sum(1 for s in specs if log_path(exp.log_dir, s.run_id).exists())
+    done = len(specs) - len(pending(exp, specs, set_aside=False))
     print(f"{exp.id}: {len(specs)} runs planned, {done} already logged, models {', '.join(exp.models)}", flush=True)
     if args.dry_run:
         for s in specs[:20]:
@@ -343,11 +393,15 @@ def main(argv: Optional[list[str]] = None) -> int:
               f" | crashed {len(s.crashed)} | {s.status_counts}", flush=True)
 
     summary = run_experiment(exp, scenario, specs, llm_factory, translator_factory,
-                             TemplatePromptBuilder(root), progress, retriever_factory)
+                             TemplatePromptBuilder(root), progress, retriever_factory,
+                             max_consecutive_crashes=args.max_consecutive_crashes or None)
     print(f"finished {summary.finished}, skipped {summary.skipped}, crashed {len(summary.crashed)} "
           f"in {summary.seconds:.0f}s; outcomes {summary.status_counts}")
     for run_id, err in summary.crashed[:10]:
         print("  crashed:", run_id, err)
+    if summary.aborted:
+        print(f"=== stopped early: {summary.aborted}; {summary.not_started} runs left for the next pass", flush=True)
+        return 2
     return 1 if summary.crashed else 0
 
 

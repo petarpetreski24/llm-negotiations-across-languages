@@ -123,9 +123,17 @@ def score_outcome(run_id: str, proto: Protocol, scenario: Scenario) -> Outcome:
 
 
 @functools.lru_cache(maxsize=1)
-def _git_rev() -> str:  # computed once per process, not once per run
+def _git_rev() -> str:
+    """The commit the run's code comes from, with "-dirty" if the code, the configs and prompts or the NLLB service
+    differ from it (edits to docs or the paper do not count). Computed once per process, not once per run."""
+    root = Path(__file__).resolve().parents[2]
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=10, cwd=root).stdout.strip()
+
     try:
-        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                              timeout=5).stdout.strip()
+        rev = git("rev-parse", "--short", "HEAD")
+        changed = git("status", "--porcelain", "--untracked-files=no", "--", "src", "configs", "infra/mt_service.py")
+        return f"{rev}-dirty" if rev and changed else (rev or "unknown")
     except Exception:
         return "unknown"

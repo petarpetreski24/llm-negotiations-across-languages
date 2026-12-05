@@ -175,6 +175,12 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         if out.status in ("walk_away", "timeout") and ender and other_of[ender] in last_offer:
             missed = scenario.utility(ender, last_offer[other_of[ender]]) > run_sc.roles[ender].batna
             missed_after_misread = bool(missed and last_reading_wrong.get(ender))
+        # the value check adds up the ender's reading only when every issue is filled in, so a reading with blanks
+        # lets a walk-away from a better offer through (smoke-finki-api8, 5 Dec: Qwen left four of six issues blank
+        # after messages that restated only the release and "all the other terms", then walked away; with complete
+        # readings no walk-away from a better offer was left in the check run)
+        last_read = turns[-1].output.their_offer_as_understood if turns else {}
+        missed_unread = bool(missed and any(last_read.get(i) is None for i in scenario.issue_ids))
 
         # an illusory agreement in which a side "accepted" terms that are neither its own reading of the other side's
         # offer nor its own previous offer is a new proposal sent as an acceptance, not a misunderstanding
@@ -209,7 +215,7 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
             "ru_share": ru_u / (ru_u + en_u) if deal and ru_home and (ru_u + en_u) else None,
             "lose_lose": (terms["monitoring"] in lose_lose["monitoring"]) if terms and "monitoring" in terms else None,
             "lose_lose_issues": sum(terms[i] in lose_lose[i] for i in terms) if terms else None,
-            "missed_deal": missed, "missed_after_misread": missed_after_misread,
+            "missed_deal": missed, "missed_after_misread": missed_after_misread, "missed_unread": missed_unread,
             "readings": n_read, "misreads": n_wrong, "wrong_readings": n_other, "translated_messages": n_translated,
             "number_flags": n_flagged, "number_errors": n_errors, "retries": sum(t.retries for t in turns),
             # re-asks for a message repeating an earlier one: Qwen loops twice as often under Russian instructions

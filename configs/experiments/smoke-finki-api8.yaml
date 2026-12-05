@@ -1,0 +1,16 @@
+# The main grid's cells that the pilot did not run (audit before the main runs, 5 Dec): A3 (English instructions,
+# Russian dialogue) and A4 (Russian instructions, English dialogue) had never run with the hosted models, and C2
+# (round trip through Mistral) only with a laptop stand-in. Checks format and language (G1, G2), crashes, and the
+# value check, with everything as it will run in the main grid. Both pairings, both negotiators: 24 runs.
+id: smoke-finki-api8
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 2
+cells: [A3, A4, C2]
+persona_pairings: [P1, P2]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/smoke-finki-api8
+cache_dir: cache

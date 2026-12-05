@@ -293,7 +293,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 ## 14. Testing and validation
 
-- **Software (in place):** 301 pytest tests (5 Dec; 270 on 4 Dec, 252 on 29 Nov), covering:
+- **Software (in place):** 368 pytest tests (5 Dec evening; 346 after the check run, 270 on 4 Dec, 252 on 29 Nov), covering:
   - scoring, Pareto and Nash; protocol rules, including the confirmation turn
   - translation routing per cell; agent validation and retries; no repeated briefing sections
   - end-to-end negotiations for all 12 cells x 2 pairings with fake models
@@ -301,6 +301,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - the model client against a mock server (vLLM and llama.cpp request forms); NLLB service and LLM translator; response cache; runner resume, progress and crash reporting; several negotiators in one experiment
   - English and Russian prompts for every role, persona and dialogue language; the number-and-unit check on the errors seen in the smoke run; the Russian materials' checks and the review spreadsheet
   - the analysis on fake negotiations with known outcomes (deals, missed deals, contrasts, models, figures); back-translation routing and resume; the TranslateGemma client in both modes; the G8 comparison and its verdict; the judge (schema, category fix, resume, retries, reviewer sheet round trip, kappa); CometKiwi's offline encoder
+  - *added 5 Dec evening:* the supervisor (passes until every run is logged, waiting while the services are down, restarting the NLLB service and a dead or hung runner, one supervisor per experiment, its children ending with it, giving up with a list of the failing runs); logs cut short redone; damaged cache entries; the runner's stop on an outage and its crash list; the `missed_unread` measure
   - *added 5 Dec:* the NLLB service's input cleaning and the `--check` guard for it; a separate seed for every model call; rejected replies kept in the log; the G3 check on replies that talk about translation (true and figurative uses in both languages); the number check on the fourth run's false flags
 - **Laptop smoke runs (28 Nov, done):** 12 negotiations covering every channel type (none, NLLB, LLM translator, both round trips) with a 4B model on a llama.cpp server, distilled NLLB and BGE-M3. 84 replies: 0 crashes, 0 retries, every message and plan in the right language, 0 mentions of translation, schema enforced by the server. 15–29 minutes per negotiation on the laptop's CPU. All 12 ended in a walk-away (4-message limit, weak model). What they changed: the number-and-unit check, no repeated briefing sections, progress lines, the summary command, the token and memory figures in §12.
 - **Pre-FINKI checks (29 Nov, done):**
@@ -338,10 +339,15 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 - **Pilot results (5 Dec; full report: [docs/pilot-report.md](docs/pilot-report.md)):** 360 runs and the A/A test (40) with no crashed run and one error run. G1, G2, G3 (0 mentions of translation), G5 and G6 pass for both negotiators; G4 fails for Gemma (A1 19/20) and passes for Qwen (15/20); G7 passes under the corrected rule (identity channel: 0 of 472 messages changed); G9 about 25 hours (78 runs per hour of active time). What the pilot found and fixed: offers between or across the options caused every illusory agreement (none came from translation; 3 more in the A/A test), deals below a walk-away value (27 of 286) and missed deals (Qwen 20 of 59 no-deal endings), and Gemma's figure-less Russian openings inflating misreads with nulls; the prompts got the rules in §5. After the fixes, the walk-away values were recalibrated per negotiator model (`calib-a1-45`, `calib-a1-50`, then with the value check `calib-v2-g50-q45`, `calib-v2-g55-q40`): Qwen 45, Gemma 55. G8 passes: Mistral is the stronger translator (CometKiwi 0.829 vs 0.803; 1 vs 51 of 200 messages with a number or unit error). The check run of the fixes (`pilot-fixcheck`, 84 runs in A2 and the B cells) confirmed them: values off the option list fell from 10.6% to 0.1% of Qwen's messages, Gemma's blank readings from 13.6% to 0.4%, and 1 deal was below a walk-away value (22 in the same pilot cells). It also found three things:
   - a gap in the value check, now fixed: a last message that lets the talks run out is checked like a walk-away;
-  - agents proposing terms they would not accept themselves. This is now measured as `own_offer_refused`, and whether to prevent it is open;
+  - agents proposing terms they would not accept themselves. This is now measured as `own_offer_refused`; the protocol stays as calibrated (decided 5 Dec), and the paper reports agreement with and without these endings;
   - Qwen repeating itself twice as often under Russian instructions.
 
   G9 from the check run: about 28 hours for the main grid.
+
+  Before the main runs (5 Dec evening):
+  - A smoke run of the three cells the pilot never ran with the hosted models (A3, A4, C2; 24 runs) passed G1–G3 for both negotiators, with no crash.
+  - It found that a walk-away whose reading has blanks gets past the value check (pilot report finding 16). This is measured as `missed_unread`, not fixed: re-asking over blank readings made Gemma invent options before.
+  - The main grid runs under `python -m negmt.supervise`, which keeps it going through crashed runs, outages, a dead NLLB service, a hung runner, sleep and reboots ([infra/local/README.md](infra/local/README.md), "Running the main grid").
 
   Then **freeze the design and analysis plan in the repo** (git tag `v1.0-frozen`) before the main runs.
 
@@ -394,6 +400,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | Judge unreliable | Reviewer's 150 labels plus a second judge; message-level categories instead of exact spans |
 | Agreement rate at ceiling or floor | BATNA calibration (G4) |
 | MT changes numbers or units | The number-and-unit check flags every case; such errors count as semantic errors (a finding) |
+| The day-long main grid stops on the laptop (outage, crash, dead NLLB service, sleep, reboot) | `negmt.supervise`: passes until every run is logged, waits out outages, restarts the NLLB service and the runner, keeps Windows awake, restarts at logon; logs are fsynced and checked, cut-short ones redone |
 | No Russian reviewer found | Second-judge agreement plus a stated limitation |
 | 6-page limit | Plan the figures early; one extra page at EUR 50 as a last resort |
 
@@ -441,7 +448,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | 6 | Whether to cite any of our own earlier work (optional) | you | before writing |
 | 7 | Confirm the model line-up from the pilot gates | both | after the pilot |
 | 8 | Ask FINKI: checkpoints, quantization, vLLM version and context length behind the three names; whether the key is shared; a higher token limit for the main run | you | before the main run |
-| 9 | Native check of the new Russian retry sentences (`repeated_message`, `plan_language`, `accept_below_walkaway`, `walkaway_from_better`, `timeout_from_better` in configs/prompts/errors.yaml) and the sentences added to the Russian instructions after the pilot (CHECKLIST.md) | reviewer | before the main runs |
+| 9 | Native check of the new Russian retry sentences (`repeated_message`, `plan_language`, `accept_below_walkaway`, `walkaway_from_better`, `timeout_from_better` in configs/prompts/errors.yaml) and the sentences added to the Russian instructions after the pilot (CHECKLIST.md): **approved by the team, 5 Dec** | reviewer | before the main runs |
 | 10 | Back up `logs/` and `cache/` after every session (not in git) | you | ongoing |
 | 11 | Approve G9's new limit (≤ 48 hours on the key) | both | before the pilot |
 

@@ -104,6 +104,7 @@ def test_tables(logs, scenario):
     nash = scenario.nash_point()
     assert (deals["u_aldoria"] == nash.utility["aldoria"]).all() and deals["efficiency"].between(0, 1).all()
     assert walks["missed_deal"].all() and deals["missed_deal"].isna().all()  # Nash beats Aldoria's walk-away value
+    assert not t.runs["missed_unread"].any()  # the fakes read every issue of the offer they walk away from
     b = t.runs[t.runs["cell_base"] == "B2"]
     assert set(b["ru_home_role"]) == {"aldoria", "veskaria"} and t.runs.loc[t.runs["cell_base"] == "A1", "ru_home_role"].isna().all()
     assert set(t.messages["cell_base"]) == {"B2", "C1"} and len(t.messages) == t.runs["translated_messages"].sum()
@@ -209,3 +210,28 @@ def test_walking_away_from_ones_own_accepted_proposal_is_told_apart(scenario, ce
                         log_dir=tmp_path / name)
         t = tables.load(tmp_path / name, scenario)
         assert t.runs["walk_away"].all() and t.runs["own_offer_refused"].tolist() == [expected]
+
+
+def test_a_walk_away_from_a_better_offer_read_with_blanks_is_told_apart(scenario, cells, tmp_path):
+    """The value check adds up only complete readings, so a walk-away whose reading has blanks gets past it
+    (smoke-finki-api8, 5 Dec). Such missed deals are counted apart; the fakes' walk-aways read every issue."""
+    import json
+
+    from negmt.llm.fake import ScriptedLLM
+    from negmt.orchestrator import run_negotiation
+    from tests.test_orchestrator import spec_for, translators
+
+    nash = scenario.nash_point().deal
+    best = max(scenario.all_deals(), key=lambda d: (d.utility["aldoria"], d.utility["veskaria"])).deal
+    blank = {i: None for i in scenario.issue_ids}
+
+    def reply(message, offer, decision="continue", understood=None):
+        return json.dumps({"message": message, "my_offer": offer, "their_offer_as_understood": understood or {},
+                           "decision": decision, "accepted_terms": None, "plan": "p"})
+
+    llms = {"aldoria": ScriptedLLM([reply("We propose a three-year filling period and the other terms listed.", best),
+                                    reply("We cannot accept this and leave the talks.", best, "walk_away", blank)]),
+            "veskaria": ScriptedLLM([reply("We propose a five-year filling period and the other terms listed.", nash)])}
+    run_negotiation(spec_for(cells, "A1"), scenario, llms, PlainPromptBuilder(), translators(), log_dir=tmp_path)
+    t = tables.load(tmp_path, scenario)
+    assert t.runs["missed_deal"].all() and t.runs["missed_unread"].all()

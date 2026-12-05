@@ -19,7 +19,7 @@ The check run of the fixes (84 runs, §5) confirmed them:
 
 It found three more things:
 - a gap in the value check, now fixed (finding 14);
-- agents proposing terms they would not accept themselves, which makes 6 of Gemma's 10 no-deal endings (finding 13). This is now measured, and whether to prevent it is the team's decision;
+- agents proposing terms they would not accept themselves, which makes 6 of Gemma's 10 no-deal endings (finding 13). It is measured, and the team kept the protocol as calibrated (5 Dec);
 - Qwen repeating itself twice as often under Russian instructions (finding 15).
 
 Kept as findings, not fixed, because they are what the study measures:
@@ -34,6 +34,10 @@ Infrastructure (§1):
 - stopping a background shell did not stop the runner.
 
 §6 says how to run the main grid so these cannot recur.
+
+Before the main runs (5 Dec evening):
+- A smoke run of the three cells the pilot never ran with the hosted models (A3, A4, C2; 24 runs, §5) passed G1–G3 for both negotiators with no crash. It found that a walk-away whose reading has blanks gets past the value check (finding 16: the only 2 walk-aways from a better offer in 108 runs; measured, not fixed).
+- An audit of what could stop a day-long run found seven gaps (§1). A supervisor now handles them, and a drill in which the NLLB service and then the runner were killed mid-run confirmed that it recovers on its own (§5).
 
 ## 1. What ran, and the infrastructure
 
@@ -56,6 +60,14 @@ Infrastructure (§1):
 - **Stopping a run from an assistant session does not stop the runner on Windows:**
   - Stopping the calibration's background shell left `run_experiments.sh` and its Python runner running, and the step went on.
   - This is harmless (the step was let to finish), but to stop a run, stop the runner process itself, or press Ctrl+C in the window that started it.
+- **Audit for the main runs (5 Dec evening):** what could stop a day-long run on the laptop, and what now handles it. The supervisor (`python -m negmt.supervise`, started by `infra/local/start_run.ps1`) is described in [infra/local/README.md](../infra/local/README.md), "Running the main grid".
+  - `run_experiments.sh` gave up after three passes, so a long outage left runs undone. The supervisor runs passes until every run is logged.
+  - During an outage, every remaining run of a pass failed in turn. The runner now stops a pass after 16 crashes in a row, and the supervisor waits until the models answer.
+  - Nothing restarted a dead NLLB service, a dead runner or a hung one. The supervisor does.
+  - Windows could go to sleep. It is kept awake while the supervisor runs.
+  - A power cut could leave a log cut short that counted as done, or a damaged cache entry that crashed every rerun of its run. Logs are now on disk (fsync) before they count and are checked before each pass, so cut-short ones are redone; a damaged cache entry counts as a miss.
+  - A run's header did not show uncommitted code. `meta.git` now ends in `-dirty` when code, configs or prompts differ from the commit.
+  - A process started from an assistant session belongs to that session's job, and the app can end it (checked: Windows job objects). The launcher is run from your own PowerShell window, and `-ResumeAtLogon` starts the supervisor again after a reboot.
 
 ## 2. Gates (PLAN.md §14)
 
@@ -216,7 +228,7 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
   - it would change the negotiations after the calibration, and Gemma's agreement could rise above the G4 range, whose rule allows Gemma no third step;
   - it would remove adding-up errors that may be part of the language effect the study measures.
 
-  Whether to add it is a decision for the team (§6).
+  **Decided (5 Dec):** no value check on proposals. The paper reports agreement with and without these endings (§6).
 
 ### 14. The value check missed a last message that let the talks run out (found in the check run; fixed)
 - **Evidence:** in the last message of a check run (Qwen, B3), Aldoria read an offer worth 75 to it, wrote "25+10+25+1+10+4" as 41 in its plan, and answered "continue". The talks ended without a deal. A "continue" in the last message of the talks ends them just like a walk-away, but the value check looked only at walk-aways.
@@ -235,6 +247,17 @@ None of the 12 illusory agreements in the pilot was caused by translation. Each 
 - **Consequence:** this is a language effect in the negotiator, not in the translation. It also costs tokens: Qwen's runs use 96k tokens against Gemma's 51k. The analysis counts the re-asks per run (`repeats`), so the paper can compare conditions.
 - **Expected?** Partly: finding 8 noted Qwen's repetition; the language difference is new.
 - **Fix:** none; the re-ask already says the offer may stay the same.
+
+### 16. A walk-away whose reading has blanks gets past the value check (found in the smoke run of A3, A4 and C2)
+- **Evidence:** in `smoke-finki-api8` (§5), Qwen walked away from an offer worth more to it than walking away (A3: English instructions, Russian dialogue). The other side's last messages restated only the release («40 млрд м³») and "all the other terms". So the walking side left four of six issues blank in its reading, and its plan put the offer at "~35".
+- **Why the check let it through:** the value check adds up a reading only when every issue is filled in, so it did not ask again.
+- **How often:** in the check run and this smoke run together (108 runs), the only two walk-aways from a better offer both had blank readings. With complete readings there were none.
+- **Why not fixed:**
+  - Asking again over blank readings was tried before (`smoke-finki-api5`) and made Gemma invent options nobody had proposed. That is why blank readings are only logged (`nothing_understood`).
+  - Filling the blanks from the other side's true offer would hand the agent what the translation may have lost.
+  - The value check stays as calibrated.
+- **Measured:** the analysis flags these runs (`missed_unread`, also per cell in the outcomes table), so the paper can report missed deals with and without them. Blank readings follow the sender's language (finding 4), so this may weigh more on the Russian cells; the flag lets the paper check.
+- **Expected?** Partly: blank readings were finding 4. That they open a way past the value check is new.
 
 ## 4. What could mislead in the pilot's numbers
 - Gemma's high misread rates in A2 and the B cells: mostly nulls after vague Russian openings (finding 4).
@@ -337,6 +360,29 @@ The check run used commit `5f8b305` (Gemma 55, Qwen 45, checked in every log hea
   - G3: 0 of 1,144 replies mention translation.
   - G9: 70 runs per hour and 74k tokens per run, so the main grid needs about 28 hours (24 at the key's token limit), within the 48-hour limit. The pilot's estimate was 25 hours. The rise comes from longer talks: Qwen's runs now use 96k tokens (pilot 84k) because of its repeats, and Gemma's 51k (43k) because it bargains longer at 55.
 
+### Smoke run of the cells the pilot did not run (`smoke-finki-api8`: A3, A4, C2, both pairings, both negotiators, 2 repetitions, 24 runs)
+
+A3 and A4 had never run with the hosted models, and C2 (the round trip through Mistral) only with a laptop stand-in. Everything ran as it will in the main grid ([configs/experiments/smoke-finki-api8.yaml](../configs/experiments/smoke-finki-api8.yaml)).
+- **Runs:** 24 of 24 logged, none crashed, none ended in an error. 19 deals, 4 walk-aways, 1 timeout.
+- **G1, G2, G3:** pass for both negotiators.
+  - Every reply was valid at the first try.
+  - Every message and plan was in the right language. All 7 plans asked again for their language were in A4 (Russian instructions, English dialogue): written in English first, then in Russian (Gemma 4, Qwen 3).
+  - No reply mentioned translation.
+- **Value check at work:** 3 acceptances below a walk-away value, 1 walk-away and 1 last message were asked again.
+- **Readings:**
+  - Gemma misread 0.5% of the issues, with no blank readings.
+  - Qwen misread 3.6%, 92% of them blanks, most in one run. That run led to finding 16.
+- **C2 (Mistral round trip):** 1 of 105 translated messages changed a number. "A seven-year filling period" became «Семнадцатилетний период» ("seventeen-year") on the way into Russian, and the number check flagged it. This is the kind of error the study measures, not a fault. No translation hit the token cap.
+- **Cost:** 68k tokens and 6.8 minutes per run (Gemma 50k, Qwen 85k), in line with the 28-hour estimate. C2 runs take 8–19 minutes, since each message is translated twice.
+
+### Drill of the supervisor (4 real runs with Gemma: A1, B2 both ways, C1)
+- **NLLB killed** (19:56:10, a minute into the first pass): 6 seconds later the supervisor found nothing listening on the port and started its own copy (the same int8 model, with input cleaning). It answered 9 seconds after that. No run crashed.
+- **Runner killed** (19:57:17): the supervisor saw it exit within 4 seconds. No run had been logged yet, so it waited a minute, checked the services and started the second pass (19:58:26).
+- **Second pass:** all 4 runs were logged in 6 minutes, none crashed. All 22 replies received before the kill appear word for word in the final logs, so they came from the cache rather than from the models again.
+- **End:** the supervisor recorded the grid as done and stopped the NLLB copy it had started.
+- **Also checked:** a second supervisor for the same experiment exits at once; killing a supervisor outright ends its runner too (test); the launcher starts the supervisor without a window (on a finished experiment); `--check` on `main.yaml` passes (both negotiators, NLLB, Mistral, the embedder).
+- **Not drilled:** a power cut (covered by tests on cut-short logs and damaged cache entries), and a reboot with the logon task (its settings were built and checked, but no task was registered).
+
 ### G8 (Mistral vs NLLB, CometKiwi)
 The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
 - 200 pilot messages, 100 in each direction (115 written by Qwen, 85 by Gemma), each translated by both systems;
@@ -362,9 +408,10 @@ The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
 
 ## 6. Before the main runs
 - **Walk-away values:** done. Qwen 45 and Gemma 55 are in `ostra.yaml`, the paper and PLAN.md. If the negotiator line-up changes, the new model needs its own A1 calibration.
-- **Russian review:** the native reviewer checks the new Russian texts listed in CHECKLIST.md: the four sentences added to the instructions, the retry sentences (including `timeout_from_better`, added after the check run) and the reworded electricity options.
-- **Decision for the team: a value check on proposals (finding 13).**
-  - Recommended: keep the protocol as calibrated and report agreement with and without the endings flagged `own_offer_refused`.
-  - The alternative is to re-ask a proposal worth no more than the proposer's walk-away value, like an acceptance. It needs a new Russian sentence and a new A1 calibration of both models (40 runs, about an hour), and Gemma's agreement could leave the G4 range.
-- **Detached processes:** run the NLLB service and the driver as processes that do not belong to an assistant session (e.g. `Start-Process` from a PowerShell window), and keep the laptop awake and plugged in. The check run puts the main grid at about 28 hours.
+- **Russian review:** done. The team approved the new Russian texts listed in CHECKLIST.md on 5 Dec: the four sentences added to the instructions, the retry sentences (including `timeout_from_better`, added after the check run) and the reworded electricity options.
+- **Value check on proposals (finding 13): decided, no** (5 Dec).
+  - The protocol stays as calibrated, and the paper reports agreement with and without the endings flagged `own_offer_refused`.
+  - Adding the check would have needed a new A1 calibration, and Gemma's agreement could have left the G4 range.
+- **The cells the pilot did not run:** done. A3, A4 and C2 passed the smoke run (§5), which also found finding 16 (measured, not fixed).
+- **Running the main grid:** done. The supervisor keeps it going until every run is logged (§1, and [infra/local/README.md](../infra/local/README.md), "Running the main grid"). Start it from your own PowerShell window with `.\infra\local\start_run.ps1 main -ResumeAtLogon`, keep the laptop plugged in and pause Windows Update. The check run puts the main grid at about 28 hours.
 - **Freeze:** tag `v1.0-frozen` after the above. The tag and the start of the main runs are the team's call.

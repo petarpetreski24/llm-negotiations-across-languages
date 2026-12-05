@@ -38,6 +38,7 @@ Infrastructure (§1):
 Before the main runs (5 Dec evening):
 - A smoke run of the three cells the pilot never ran with the hosted models (A3, A4, C2; 24 runs, §5) passed G1–G3 for both negotiators with no crash. It found that a walk-away whose reading has blanks gets past the value check (finding 16: the only 2 walk-aways from a better offer in 108 runs; measured, not fixed).
 - An audit of what could stop a day-long run found seven gaps (§1). A supervisor now handles them, and a drill in which the NLLB service and then the runner were killed mid-run confirmed that it recovers on its own (§5).
+- A rehearsal of the main grid on the code to be frozen (all 12 cell variants, both negotiators, 24 runs, started with the launcher) went on through four interruptions made on purpose: the runner, the NLLB service and the whole supervisor were killed mid-run, and a stop was requested. Every run was logged once and whole, and G1–G3 passed (§5).
 
 ## 1. What ran, and the infrastructure
 
@@ -381,7 +382,29 @@ A3 and A4 had never run with the hosted models, and C2 (the round trip through M
 - **Second pass:** all 4 runs were logged in 6 minutes, none crashed. All 22 replies received before the kill appear word for word in the final logs, so they came from the cache rather than from the models again.
 - **End:** the supervisor recorded the grid as done and stopped the NLLB copy it had started.
 - **Also checked:** a second supervisor for the same experiment exits at once; killing a supervisor outright ends its runner too (test); the launcher starts the supervisor without a window (on a finished experiment); `--check` on `main.yaml` passes (both negotiators, NLLB, Mistral, the embedder).
-- **Not drilled:** a power cut (covered by tests on cut-short logs and damaged cache entries), and a reboot with the logon task (its settings were built and checked, but no task was registered).
+- **Not drilled:** a power cut (covered by tests on cut-short logs and damaged cache entries, then simulated in the rehearsal below), and a reboot with the logon task (its settings were built and checked, but no task was registered).
+
+### Rehearsal of the main grid on the code to be frozen (`rehearsal-main`: all 12 cell variants, P1, both negotiators, 24 runs)
+[configs/experiments/rehearsal-main.yaml](../configs/experiments/rehearsal-main.yaml) has the settings of `main.yaml`: concurrency 8, the same negotiators, translators and embedder. Its runs record commit `a4b453d` without `-dirty`: the main grid's code, apart from the one-line fix at the end of this list. The drill above ran before the last changes to the runner and the supervisor. The rehearsal was started with `start_run.ps1`, as the main grid will be, and interrupted four times on purpose:
+- **Runner killed** (21:12:22, 2 runs logged): the supervisor saw it exit within 4 seconds and started the next pass 14 seconds later.
+- **NLLB killed while translating** (21:16:57): the supervisor restarted it at its next check, 58 seconds later. It checks once a minute; in the drill the check happened to come after 6 seconds. The two B2 runs that were translating crashed once the translator's retries ran out (connection refused). Both are noted in `_crashes.log` and were redone later.
+- **Power cut, simulated** (21:19:01, 7 logged): the supervisor, the runner and NLLB were killed at once. Nothing was left running, and no log was cut short (a log is written in one go when its run ends). Started again with the launcher, the supervisor found 7 of 24 logged and went on.
+- **Stop requested** (21:22:54, 10 logged): the runner and NLLB ended within 3 seconds, and the state read "stopped on request". Started again, it went on from 10.
+- **End** (21:42):
+  - 24 of 24 runs logged, each once and whole, with none set aside.
+  - The supervisor recorded the grid as done and stopped its NLLB.
+  - All 89 replies and translations received before the runner was killed appear word for word in the final logs, so the redone runs took them from the cache.
+- **Gates:**
+  - G1 and G2 pass for both negotiators: every reply was valid at the first try, and every message and plan was in the right language.
+  - No reply mentions translation (G3).
+  - 16 deals and 8 walk-aways, 8 and 4 for each negotiator. G4 cannot be judged on one A1 run per negotiator.
+  - 5 of 166 translated messages had a number or unit error, the kind of error the study measures.
+  - The analysis (`python -m negmt.analysis`) builds its report and tables from these logs, `missed_unread` included.
+- **Speed:** 82k tokens per run.
+  - The rehearsal's own pace (44 runs an hour) says little about the grid. Each interruption cost a restart and a replay of the runs in flight. With only 24 runs, the slowest ones (translated cells, up to 11 minutes each) ran on after the others had finished.
+  - The check run's estimate stands: about 28 hours, and at least 26 at the key's token limit with 82k tokens per run.
+- **Found and fixed:** right after a restart, `--status` showed the killed supervisor's last state for about 15 seconds, until the new one began its first pass. The supervisor now writes its state at once (test added).
+- **Not rehearsed:** a reboot with the logon task, since registering the task changes the system; it is first registered at the real start. If Windows refuses the task, the launcher now says so and starts the grid without it.
 
 ### G8 (Mistral vs NLLB, CometKiwi)
 The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
@@ -413,5 +436,8 @@ The sample (`python -m negmt.mtcompare`, output in `analysis/out/pilot/g8/`):
   - The protocol stays as calibrated, and the paper reports agreement with and without the endings flagged `own_offer_refused`.
   - Adding the check would have needed a new A1 calibration, and Gemma's agreement could have left the G4 range.
 - **The cells the pilot did not run:** done. A3, A4 and C2 passed the smoke run (§5), which also found finding 16 (measured, not fixed).
-- **Running the main grid:** done. The supervisor keeps it going until every run is logged (§1, and [infra/local/README.md](../infra/local/README.md), "Running the main grid"). Start it from your own PowerShell window with `.\infra\local\start_run.ps1 main -ResumeAtLogon`, keep the laptop plugged in and pause Windows Update. The check run puts the main grid at about 28 hours.
+- **Running the main grid:** done and rehearsed (§5). The supervisor keeps it going until every run is logged (§1, and [infra/local/README.md](../infra/local/README.md), "Running the main grid").
+  - Start it from your own PowerShell window with `powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -ResumeAtLogon`.
+  - Keep the laptop plugged in with the lid open, and pause Windows Update.
+  - The check run puts the main grid at about 28 hours.
 - **Freeze:** tag `v1.0-frozen` after the above. The tag and the start of the main runs are the team's call.

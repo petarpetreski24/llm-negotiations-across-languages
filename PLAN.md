@@ -293,7 +293,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 
 ## 14. Testing and validation
 
-- **Software (in place):** 368 pytest tests (5 Dec evening; 346 after the check run, 270 on 4 Dec, 252 on 29 Nov), covering:
+- **Software (in place):** 370 pytest tests (5 Dec night; 346 after the check run, 270 on 4 Dec, 252 on 29 Nov), covering:
   - scoring, Pareto and Nash; protocol rules, including the confirmation turn
   - translation routing per cell; agent validation and retries; no repeated briefing sections
   - end-to-end negotiations for all 12 cells x 2 pairings with fake models
@@ -348,6 +348,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
   - A smoke run of the three cells the pilot never ran with the hosted models (A3, A4, C2; 24 runs) passed G1–G3 for both negotiators, with no crash.
   - It found that a walk-away whose reading has blanks gets past the value check (pilot report finding 16). This is measured as `missed_unread`, not fixed: re-asking over blank readings made Gemma invent options before.
   - The main grid runs under `python -m negmt.supervise`, which keeps it going through crashed runs, outages, a dead NLLB service, a hung runner, sleep and reboots ([infra/local/README.md](infra/local/README.md), "Running the main grid").
+  - A rehearsal on the code to be frozen (`rehearsal-main`: all 12 cell variants, both negotiators, 24 runs, started with the launcher) went on through a killed runner, a killed NLLB service, a simulated power cut and a stop request. Every run was logged once, and G1–G3 passed (pilot report §5).
 
   Then **freeze the design and analysis plan in the repo** (git tag `v1.0-frozen`) before the main runs.
 
@@ -361,7 +362,7 @@ From [planning/compute_model.py](planning/compute_model.py) (v2, 28 Nov), with m
 | Tue 1 - Wed 2 Dec | If a slot: download 157 GB, container, FINKI smoke test (24 runs). Apply the reviewer's corrections (back Wed 2 Dec) | One real run per cell |
 | **Wed 2 Dec, 18:00** | **Decision:** no FINKI slot by 10 Dec → fallback A, B or C (§11) | Compute settled |
 | Thu 3 - Fri 4 Dec | Pilot (360 runs), A/A test (40), translator comparison; gates G1–G9 | Design frozen (`v1.0-frozen`); models confirmed |
-| Sat 5 - Thu 10 Dec | Main runs (1,920; 4–11 hours of computing), reruns; analysis code tested on the pilot logs | All runs done |
+| Sat 5 - Thu 10 Dec | Main runs (1,920; about 28 hours on FINKI's hosted key, gate G9), reruns; analysis code tested on the pilot logs | All runs done |
 | Wed 9 - Mon 14 Dec | Back-translation, QE, judge (5–14 hours), the reviewer's 150 labels, kappa | Error analysis done |
 | Fri 11 - Tue 15 Dec | Statistics, figures, examples | Results frozen |
 | Tue 1 - Thu 17 Dec | Writing, in parallel | Full draft Thu 17 Dec |

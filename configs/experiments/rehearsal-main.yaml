@@ -1,0 +1,16 @@
+# Rehearsal of the main grid on the code to be frozen (5 Dec): main.yaml's settings, with one repetition of every cell
+# variant with P1 for both negotiators (24 runs). Started with infra/local/start_run.ps1 and interrupted on purpose:
+# the NLLB service, the runner and the whole supervisor were killed, and a stop was requested, to check that it
+# picks up where it stopped. docs/pilot-report.md §5 has what happened.
+id: rehearsal-main
+model: [qwen3.8-flash-next, gemma4-26b-a4b]
+reps: 1
+cells: all
+persona_pairings: [P1]
+max_rounds: 10
+temperature: 0.7
+mt_systems: {MT1: nllb-200-600m, MT2: mistral-small-mt}
+retrieval: {embedder: bge-m3-local}
+concurrency: 8
+log_dir: logs/rehearsal-main
+cache_dir: cache

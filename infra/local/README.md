@@ -240,7 +240,7 @@ The main grid (1,920 runs) takes about a day. `python -m negmt.supervise` keeps 
 powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -ResumeAtLogon
 ```
 
-Without `-ResumeAtLogon` it starts once. With it, Windows also starts it again at each logon (a Task Scheduler task named `negmt-main`), so a reboot only pauses the grid. Remove that task once the grid is done:
+Without `-ResumeAtLogon` it starts once. With it, Windows also starts it again at each logon (a Task Scheduler task named `negmt-main`), so a reboot only pauses the grid. If Windows refuses to create the task, the script says so and starts the grid without it. Remove that task once the grid is done:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\infra\local\start_run.ps1 main -Remove
@@ -265,14 +265,16 @@ Where it stands (runs logged, its state and last notes), and how to stop it (fin
 What it takes care of:
 - **Crashed runs** are redone in the next pass, with no limit on passes. The replies a run already got come from the response cache, so redoing it costs no model calls up to where it stopped. Each crash is listed in `logs/main/_crashes.log`.
 - **Outages (FINKI, the network):** the runner stops a pass once 16 runs in a row have crashed (twice the runs in flight), instead of failing every remaining run. The supervisor then sends one tiny request to each model every 1–15 minutes and starts the next pass when they answer.
-- **The NLLB service:** it uses the one answering on port 8003 if there is one, starts one if not, and restarts it when it stops answering (output in `logs/nllb-service.log`). A copy of `mt_service.py` that hangs on the port is stopped; any other program there is left alone.
+- **The NLLB service:** it uses the one answering on port 8003 if there is one, starts one if not, and restarts it when it stops answering (checked once a minute; output in `logs/nllb-service.log`). Runs that were translating while it was down crash and are redone in the next pass. A copy of `mt_service.py` that hangs on the port is stopped; any other program there is left alone.
 - **A runner that dies or hangs:** restarted, at once if it exits, after 60 minutes without a new log if it hangs.
 - **Sleep:** Windows is kept awake while it runs. Closing the lid can still send the laptop to sleep, unless the lid is set to "Do nothing" when plugged in.
 - **Power cuts:** a log is on disk before it counts as logged (fsync). A log cut short is moved aside as `*.bad-<time>` and its run redone, and a damaged cache entry counts as a miss.
 - **Two supervisors:** a second one for the same experiment exits at once. When a supervisor ends, however it ends, its runner and NLLB service end with it, so no leftover runner works on the same runs.
-- **Giving up:** only after 24 hours without a new log, or after 6 passes in a row that logged nothing although the services answered (runs that fail every time). It then lists the missing runs with their last error in `logs/main-supervisor.log`.
+- **Giving up:** only when the services stay down for about 24 hours (counted in checks, so time the laptop spends asleep does not count), or after 6 passes in a row that logged nothing although the services answered (runs that fail every time). It then lists the missing runs with their last error in `logs/main-supervisor.log`.
 
-What stays with you: keep the laptop plugged in, pause Windows Update for the two days (Settings → Windows Update → Pause updates), and after a reboot without the logon task run `start_run.ps1 main` again. The runner's output is in `logs/main-console.log` (with the same `===` lines as `run_experiments.sh`, so `watch_console.sh` works on it), the supervisor's notes in `logs/main-supervisor.log` and its state in `logs/main-status.json`. Every run's log header records the commit (`meta.git`), with `-dirty` if code, configs or prompts differed from it.
+All of this was rehearsed on 5 Dec with real runs: the runner, the NLLB service and the whole supervisor were killed mid-run and a stop was requested, and the grid carried on each time (`docs/pilot-report.md` §5, "Rehearsal of the main grid").
+
+What stays with you: keep the laptop plugged in and the lid open (or set the lid to "Do nothing" when plugged in), pause Windows Update for the two days (Settings → Windows Update → Pause updates; this laptop's active hours end at 01:00, so an update could restart it overnight), and after a reboot without the logon task run `start_run.ps1 main` again. The runner's output is in `logs/main-console.log` (with the same `===` lines as `run_experiments.sh`, so `watch_console.sh` works on it), the supervisor's notes in `logs/main-supervisor.log` and its state in `logs/main-status.json`. Every run's log header records the commit (`meta.git`), with `-dirty` if code, configs or prompts differed from it.
 
 ## Switching to stronger models later
 

@@ -81,8 +81,12 @@ def compare(messages: pd.DataFrame, translators: dict, probe: dict, concurrency:
         out = translators[name].translate(text, src, tgt).text
         if kind == "msg":
             missing, extra = textcheck.compare_quantities(text, src, out, tgt)
+            # the same definition as the summary's: a unit added to a bare number alone is counted, not an error
+            kinds = textcheck.classify_changes(missing, extra)
             return kind, {"run_id": meta["run_id"], "turn": meta["turn"], "system": name, "src": src, "tgt": tgt,
-                          "source": text, "translation": out, "number_error": bool(missing or extra),
+                          "source": text, "translation": out,
+                          "number_error": any(kinds[k] for k in textcheck.ERROR_KINDS),
+                          "change_kinds": ", ".join(f"{k} {n}" for k, n in sorted(kinds.items())),
                           "numbers_missing": "; ".join(missing), "numbers_extra": "; ".join(extra)}
         return kind, {"id": meta["id"], "system": name, "src": src, "tgt": tgt, "source": text, "translation": out,
                       "check": formula_check(out, meta["formula"], tgt, probe["stems"])}

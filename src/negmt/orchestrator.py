@@ -84,7 +84,8 @@ def run_negotiation(
     outcome = score_outcome(spec.run_id, proto, scenario)
     result = RunResult(spec, records, outcome)
     if log_dir is not None:
-        meta = {"git": _git_rev(), "system_prompts": {r: agents[r].system for r in roles}}
+        meta = {"git": _git_rev(), "batna": {r: scenario.roles[r].batna for r in roles},
+                "system_prompts": {r: agents[r].system for r in roles}}
         result.path = write_run(log_path(log_dir, spec.run_id), spec, records, outcome, meta=meta)
     return result
 

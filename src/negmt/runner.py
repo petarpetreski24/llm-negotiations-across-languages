@@ -120,7 +120,9 @@ def run_experiment(
             client = llm_factory(spec.agents[role].model, role, spec)
             llms[role] = CachedLLM(client, cache) if cache else client
         retrievers = retriever_factory(spec) if retriever_factory else None
-        return run_negotiation(spec, scenario, llms, prompts, translators, retrievers, log_dir=exp.log_dir)
+        # each role's walk-away value can depend on the model playing it (scenario batna_by_model, gate G4)
+        run_scenario = scenario.for_models({r: spec.agents[r].model for r in scenario.roles})
+        return run_negotiation(spec, run_scenario, llms, prompts, translators, retrievers, log_dir=exp.log_dir)
 
     t0 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=max(1, exp.concurrency)) as pool:

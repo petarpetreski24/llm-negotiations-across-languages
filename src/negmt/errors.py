@@ -21,13 +21,19 @@ CODES = (
     "repeated_message",
     "plan_language",
     "nothing_understood",
+    "accept_below_walkaway",
+    "walkaway_from_better",
 )
-SOFT = ("repeated_message", "plan_language", "nothing_understood")
+SOFT = ("repeated_message", "plan_language", "nothing_understood", "accept_below_walkaway", "walkaway_from_better")
 # The soft checks that are worth a retry. "nothing_understood" is only logged: the prompt allows null for anything
 # the other side did not make clear, and retrying made Gemma invent options nobody had proposed (smoke-finki-api5).
 # "plan_language": Qwen, told in Russian to negotiate in English, sometimes wrote its first plan in English and then
 # kept English for the whole run (all 7 plans of one smoke-finki-api6 run); gate G2 wants plans in the instruction language.
-SOFT_RETRIED = ("repeated_message", "plan_language")
+# "accept_below_walkaway" / "walkaway_from_better": a decision that contradicts the agent's own table, valued by the
+# code from the agent's own accepted terms or reading (never from the other side's true offer). Agents add up
+# wrongly: Qwen wrote "19+5+25+1+10+4 = 31" (it is 64) and walked away from offers worth 48-61 to it; Gemma accepted
+# deals worth 41 and 42 with a walk-away value of 45 (calib-a1-45, 5 Dec; pilot: 27 deals below a walk-away value).
+SOFT_RETRIED = ("repeated_message", "plan_language", "accept_below_walkaway", "walkaway_from_better")
 
 
 class InvalidReply(ValueError):

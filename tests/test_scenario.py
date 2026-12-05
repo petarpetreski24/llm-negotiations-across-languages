@@ -102,3 +102,26 @@ def test_role_names_have_a_russian_genitive(sc):
     assert sc.roles["aldoria"].name_gen["ru"] == "Республики Альдория"
     assert sc.roles["veskaria"].name_gen["ru"] == "Республики Вескария"
     assert sc.roles["aldoria"].name_gen["en"] == sc.roles["aldoria"].name["en"]  # English needs no other form
+
+
+def test_walk_away_values_can_differ_by_negotiator_model(sc, tmp_path):
+    # gate G4 calibrates the baseline agreement rate per negotiator (pilot, 5 Dec)
+    per_model = Scenario(sc.id, sc.roles, sc.issues, {"gemma": 50})
+    g = per_model.for_models({"aldoria": "gemma", "veskaria": "gemma"})
+    assert {r.batna for r in g.roles.values()} == {50.0} and g.batna_by_model == {}  # final: no further overrides
+    q = per_model.for_models({"aldoria": "qwen", "veskaria": "qwen"})
+    assert {r: x.batna for r, x in q.roles.items()} == {r: x.batna for r, x in sc.roles.items()}
+    mixed = per_model.for_models({"aldoria": "gemma", "veskaria": "qwen"})
+    assert mixed.roles["aldoria"].batna == 50 and mixed.roles["veskaria"].batna == sc.roles["veskaria"].batna
+    assert per_model.roles["aldoria"].batna == sc.roles["aldoria"].batna  # the shared scenario is unchanged
+    assert mixed.roles["aldoria"].name == sc.roles["aldoria"].name and mixed.issues == sc.issues
+    plain = Scenario(sc.id, sc.roles, sc.issues)
+    assert plain.for_models({"aldoria": "gemma", "veskaria": "gemma"}) is plain
+    with pytest.raises(ValueError):
+        Scenario(sc.id, sc.roles, sc.issues, {"gemma": 150})
+    text = (ROOT / "configs" / "scenario" / "ostra.yaml").read_text(encoding="utf-8")
+    if "batna_by_model" not in text:
+        text += "\nbatna_by_model:\n  gemma: 55\n"
+    (tmp_path / "s.yaml").write_text(text, encoding="utf-8")
+    loaded = Scenario.from_yaml(tmp_path / "s.yaml")
+    assert loaded.batna_by_model and all(0 <= v <= 100 for v in loaded.batna_by_model.values())

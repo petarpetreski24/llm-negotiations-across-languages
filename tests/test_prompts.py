@@ -149,7 +149,8 @@ def test_retry_message_uses_the_instruction_language(builder, lang, expected):
 def test_every_error_code_is_worded_in_both_languages(builder):
     params = {"schema": {"field": "my_offer"}, "invalid_offer": {"field": "accepted_terms"},
               "invalid_option": {"issue": "filling", "option": 7}, "wrong_language": {"expected": "en", "detected": "ru"},
-              "plan_language": {"expected": "ru", "detected": "en"}}
+              "plan_language": {"expected": "ru", "detected": "en"},
+              "accept_below_walkaway": {"value": 41, "walkaway": 45}, "walkaway_from_better": {"value": 61, "walkaway": 45}}
     for lang in ("en", "ru"):
         assert set(builder.errors[lang]) == set(CODES)
         for code in CODES:

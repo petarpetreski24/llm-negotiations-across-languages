@@ -98,6 +98,7 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         langs = {r: agents[r]["instr_lang"] for r in roles}
         ru_home = next((r for r in roles if langs[r] == "ru" and langs[other_of[r]] == "en"), None)
         model = agents[roles[0]]["model"]
+        run_sc = scenario.for_models({r: agents[r]["model"] for r in roles})  # this run's walk-away values
         key = {"run_id": spec["run_id"], "experiment": spec["experiment"], "model": model, "cell": cell,
                "cell_base": base, "swap": cell.endswith("-swap"), "pairing": spec["persona_pairing"]}
 
@@ -166,12 +167,12 @@ def load(paths: str | Path | Iterable[str | Path], scenario: Scenario | None = N
         missed = missed_after_misread = None
         ender = turns[-1].speaker if turns else None
         if out.status in ("walk_away", "timeout") and ender and other_of[ender] in last_offer:
-            missed = scenario.utility(ender, last_offer[other_of[ender]]) > scenario.roles[ender].batna
+            missed = scenario.utility(ender, last_offer[other_of[ender]]) > run_sc.roles[ender].batna
             missed_after_misread = bool(missed and last_reading_wrong.get(ender))
 
         deal = out.status == "deal"
         terms = next((v for v in out.terms.values() if v), None) if deal else None
-        u = {r: float(out.utility.get(r, scenario.roles[r].batna)) for r in roles}
+        u = {r: float(out.utility.get(r, run_sc.roles[r].batna)) for r in roles}
         ru_u = u[ru_home] if ru_home else None
         en_u = u[other_of[ru_home]] if ru_home else None
         runs.append({

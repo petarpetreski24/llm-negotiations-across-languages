@@ -239,3 +239,61 @@ def test_a_plan_outside_the_instruction_language_is_retried(scenario):
     keys_plan = reply(message="Our proposal stands.", plan="Мои баллы: 13 (filling) + 10 (release) + 20 (compensation) = 43.")
     agent2 = Agent(spec, scenario, ScriptedLLM([keys_plan]), TemplatePromptBuilder(ROOT / "configs"), max_rounds=10)
     assert agent2.act(1, None).retries == 0
+
+
+# Aldoria's table (configs/scenario/ostra.yaml, walk-away value 45): LOW is worth 41, EXACT 45, GOOD 64 to Aldoria.
+LOW = {"filling": 3, "release": 3, "compensation": 2, "electricity": 3, "monitoring": 3, "communique": 1}
+EXACT = {"filling": 1, "release": 4, "compensation": 3, "electricity": 3, "monitoring": 3, "communique": 2}
+GOOD = {"filling": 1, "release": 3, "compensation": 0, "electricity": 3, "monitoring": 3, "communique": 1}
+
+
+def test_the_value_fixtures_are_what_the_tests_say(scenario):
+    assert [scenario.utility("aldoria", d) for d in (LOW, EXACT, GOOD)] == [41, 45, 64]
+    assert scenario.roles["aldoria"].batna == 45
+
+
+@pytest.mark.parametrize("terms, value", [(LOW, 41), (EXACT, 45)])
+def test_accepting_terms_not_worth_more_than_walking_away_is_asked_again(scenario, terms, value):
+    # Gemma accepted deals worth 41 and 42 to it with a walk-away value of 45 (calib-a1-45, 5 Dec)
+    U = {"their_offer_as_understood": dict(terms)}
+    agent, llm = make(scenario, [reply(decision="accept", accepted=terms, **U), reply(**U)])
+    turn = agent.act(2, "We propose these terms.")
+    assert turn.retries == 1 and turn.retry_codes == ["accept_below_walkaway"] and turn.soft_flag is None
+    assert turn.output.decision == "continue"
+    assert f"value={value}, walkaway=45" in llm.calls[1][-1]["content"]
+
+
+def test_walking_away_from_a_proposal_worth_more_is_asked_again(scenario):
+    # Qwen wrote "19+5+25+1+10+4 = 31" for 64 and walked away from offers worth 48-61 to it (calib-a1-45, 5 Dec)
+    U = {"their_offer_as_understood": dict(GOOD)}
+    agent, llm = make(scenario, [reply(decision="walk_away", **U), reply(decision="accept", accepted=GOOD, **U)])
+    turn = agent.act(10, "Our final proposal.")
+    assert turn.retries == 1 and turn.retry_codes == ["walkaway_from_better"]
+    assert turn.output.decision == "accept" and "value=64, walkaway=45" in llm.calls[1][-1]["content"]
+
+
+@pytest.mark.parametrize("reading", [{**GOOD, "communique": None}, EXACT, LOW])
+def test_a_walkaway_is_not_checked_against_a_partial_reading_or_one_worth_no_more(scenario, reading):
+    agent, _ = make(scenario, [reply(decision="walk_away", their_offer_as_understood=dict(reading))])
+    turn = agent.act(10, "Our final proposal.")
+    assert turn.retries == 0 and turn.soft_flag is None and turn.output.decision == "walk_away"
+
+
+def test_an_agent_that_keeps_its_decision_is_taken_at_its_word(scenario):
+    # a soft check: three pilot agents accepted below their walk-away value "for stability", knowing the sum
+    U = {"their_offer_as_understood": dict(LOW)}
+    agent, _ = make(scenario, [reply(decision="accept", accepted=LOW, **U)] * 3)
+    turn = agent.act(2, "We propose these terms.")
+    assert turn.retries == agent.max_retries and turn.output.decision == "accept"
+    assert turn.soft_flag == "accept_below_walkaway"
+
+
+def test_the_value_retry_is_worded_with_the_sum(scenario):
+    from negmt.prompts import TemplatePromptBuilder
+    from tests.conftest import ROOT
+
+    builder = TemplatePromptBuilder(ROOT / "configs")
+    en = builder.error_text("en", InvalidReply("walkaway_from_better", value=64, walkaway=45))
+    ru = builder.error_text("ru", InvalidReply("accept_below_walkaway", value=41, walkaway=45))
+    assert "adds up to 64 points, more than the 45 points you get by walking away" in en
+    assert "равна 41, то есть не больше" in ru and "(45)" in ru

@@ -127,8 +127,11 @@ def test_compare_and_verdict(probe):
     results, probes, summary = mtcompare.compare(msgs, systems, probe, concurrency=2,
                                                  qe=lambda s, t: [0.8 if "translategemma" in x else 0.7 for x in t])
     assert len(results) == 4 and len(probes) == 2 * 2 * len(probe["sentences"])
-    # the tagging fakes do not translate, so "25 bcm" read as Russian loses its unit: one error per system and direction
+    # the tagging fakes do not translate: one error per system and direction (see the kinds below)
     assert set(summary["direction"]) == {"en->ru", "ru->en"} and (summary["number_errors"] == 1).all()
+    # the fakes' tags add a digit ("hy-mt2-7b"), and «25 млрд м³» read as English loses its unit
+    assert results["change_kinds"].str.contains("number_added 1").all()
+    assert results.loc[results["src"] == "ru", "change_kinds"].str.contains("unit_lost 1").all()
     assert mtcompare.verdict(summary, "hy-mt2-7b", "translategemma-27b").startswith("switch")
     summary.loc[summary["system"] == "translategemma-27b", "number_errors"] = 3
     assert mtcompare.verdict(summary, "hy-mt2-7b", "translategemma-27b").startswith("keep")

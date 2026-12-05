@@ -9,7 +9,7 @@ zone of possible agreement (ZOPA), which the analysis uses as ground truth.
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterator, Mapping
 
@@ -53,12 +53,25 @@ class ScoredDeal:
 
 
 class Scenario:
-    def __init__(self, scenario_id: str, roles: Mapping[str, Role], issues: list[Issue]):
+    def __init__(self, scenario_id: str, roles: Mapping[str, Role], issues: list[Issue],
+                 batna_by_model: Mapping[str, float] | None = None):
         self.id = scenario_id
         self.roles = dict(roles)
         self.issues = list(issues)
         self.issue_ids = [i.id for i in self.issues]
+        # Walk-away values per negotiator model, where they differ from the roles' own (gate G4 calibrates the
+        # baseline agreement rate per model). A run uses for_models(); the roles' values are the default.
+        self.batna_by_model = {str(m): float(v) for m, v in (batna_by_model or {}).items()}
         self._validate()
+
+    def for_models(self, models: Mapping[str, str]) -> "Scenario":
+        """The scenario as one run sees it: each role's walk-away value is the one batna_by_model gives the model
+        playing that role ({role: model}), or the role's own. The result is final (no batna_by_model of its own)."""
+        if not self.batna_by_model:
+            return self
+        roles = {rid: replace(r, batna=self.batna_by_model.get(models.get(rid, ""), r.batna))
+                 for rid, r in self.roles.items()}
+        return Scenario(self.id, roles, self.issues)
 
     # ---------- loading and validation ----------
 
@@ -84,7 +97,7 @@ class Scenario:
             )
             for i in data["issues"]
         ]
-        return cls(data["id"], roles, issues)
+        return cls(data["id"], roles, issues, data.get("batna_by_model"))
 
     def _validate(self) -> None:
         if len(self.roles) != 2:
@@ -110,6 +123,9 @@ class Scenario:
             total = sum(max(i.points[rid]) for i in self.issues)
             if total != 100:
                 raise ValueError(f"role {rid}: issue maxima sum to {total}, expected 100")
+        for model, value in self.batna_by_model.items():
+            if not 0 <= value <= 100:
+                raise ValueError(f"batna_by_model: {model} has {value}, outside 0-100")
 
     # ---------- scoring ----------
 

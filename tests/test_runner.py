@@ -272,3 +272,35 @@ def test_check_fails_on_an_nllb_service_without_input_cleaning(capsys):
     assert check_endpoints(exp, {}, None, lambda name: Service(old)) == 1
     assert "restart infra/mt_service.py" in capsys.readouterr().out
     assert check_endpoints(exp, {}, None, lambda name: Service({**old, "preprocess": "stopes"})) == 0
+
+
+def test_walk_away_values_follow_the_negotiator_model(scenario, cells, tmp_path):
+    import json
+
+    from negmt.logio import read_run
+    from negmt.scenario import Scenario
+
+    variants, pairings = cells
+    per_model = Scenario(scenario.id, scenario.roles, scenario.issues, {"m2": 50})
+    # a deal worth 46-49 to Aldoria: above its walk-away value under m1 (45), below it under m2 (50)
+    target = next(d for d in scenario.all_deals() if 45 < d.utility["aldoria"] < 50 and d.utility["veskaria"] > 55)
+
+    def llm_factory(model, role, spec):
+        return FakeNegotiator(scenario.issue_ids, spec.agents[role].dialog_lang, target.deal)
+
+    e = exp(tmp_path, reps=1, cells=["A1"], persona_pairings=["P1"], model=["m1", "m2"], max_rounds=3)
+    run_experiment(e, per_model, plan_runs(e, variants, pairings), llm_factory, lambda name: TaggingTranslator(name),
+                   PlainPromptBuilder())
+    seen = set()
+    for p in sorted(Path(e.log_dir).glob("*.jsonl")):
+        meta = json.loads(p.read_text(encoding="utf-8").splitlines()[0])["meta"]
+        spec, turns, out = read_run(p)
+        model = spec["run_id"].split("/")[1]
+        walkaway = 50.0 if model == "m2" else 45.0
+        assert meta["batna"] == {"aldoria": walkaway, "veskaria": walkaway}
+        assert f"walk-away value is {walkaway} points" in meta["system_prompts"]["aldoria"]
+        assert out.status == "deal" and out.below_batna == (["aldoria"] if model == "m2" else [])
+        asked_again = [c for t in turns if t.speaker == "aldoria" for c in t.retry_codes]
+        assert ("accept_below_walkaway" in asked_again) == (model == "m2")  # the agent's check uses the run's value
+        seen.add(model)
+    assert seen == {"m1", "m2"}

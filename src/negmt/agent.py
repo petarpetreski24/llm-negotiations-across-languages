@@ -161,7 +161,11 @@ class Agent:
         figures at all, and the retry made Gemma invent options the other side had not proposed (smoke-finki-api5).
         A message is compared with all of the agent's earlier messages, not only the last: in stalemates Qwen
         alternated between two messages word for word (A, B, A, B), which the last one never shows (smoke-finki-api7).
-        Returns the problem instead of raising it, so the turn can log one that the reply taken still has."""
+        Returns the problem instead of raising it, so the turn can log one that the reply taken still has.
+        A decision that contradicts the agent's own table is retried with the value worked out (value_problem)."""
+        value = self.value_problem(out)
+        if value is not None:
+            return value
         if out.decision == "continue" and self.own_messages and len(out.message.split()) >= 20:
             ratio = max(difflib.SequenceMatcher(None, m, out.message).ratio() for m in self.own_messages)
             if ratio >= self.REPEAT_SIMILARITY:
@@ -170,6 +174,28 @@ class Agent:
             return InvalidReply("plan_language", expected=self.spec.instr_lang, detected=langcheck.detect(out.plan))
         if incoming and all(v is None for v in out.their_offer_as_understood.values()):
             return InvalidReply("nothing_understood")
+        return None
+
+    def value_problem(self, out: AgentOutput) -> Optional[InvalidReply]:
+        """An accept or a walk-away that the agent's own table contradicts. The value comes from the agent's own
+        side of the exchange: the terms it accepts, or the proposal as it read it (all six issues read), never from
+        what the other side actually offered, so a misreading (a translation error) still counts as the agent's
+        reading. The prompt asks the agents to add up before they decide, and they add up wrongly: Qwen wrote
+        "19+5+25+1+10+4 = 31" for 64 and walked away from offers worth 48-61 to it, and Gemma accepted deals worth
+        41 and 42 with a walk-away value of 45 (calib-a1-45, 5 Dec). The retry gives the value and asks again;
+        a reply that still decides the same way is taken (soft check)."""
+        role = self.spec.role
+        walkaway = self.scenario.roles[role].batna
+        if out.decision == "accept" and out.accepted_terms is not None:
+            value = self.scenario.utility(role, out.accepted_terms)
+            if value <= walkaway:
+                return InvalidReply("accept_below_walkaway", value=_points(value), walkaway=_points(walkaway))
+        if out.decision == "walk_away":
+            reading = out.their_offer_as_understood
+            if len(reading) == len(self.scenario.issues) and all(v is not None for v in reading.values()):
+                value = self.scenario.utility(role, reading)
+                if value > walkaway:
+                    return InvalidReply("walkaway_from_better", value=_points(value), walkaway=_points(walkaway))
         return None
 
     def validate(self, raw: str) -> AgentOutput:
@@ -225,6 +251,10 @@ class Agent:
             self.scenario.validate_deal(deal)
         except ValueError as err:
             raise InvalidReply("invalid_offer", field=field_name) from err
+
+
+def _points(x: float) -> int | float:
+    return int(x) if float(x).is_integer() else x
 
 
 def _sha(system: str, messages: list[dict[str, str]]) -> str:
